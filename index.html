@@ -40,7 +40,8 @@
 <h1>Ironman Benchmark — Qwen4-35B-A3B quantization comparison</h1>
 <p class="sub">Two quantizations of Qwen4-35B-A3B served through the splash engine, each with vision enabled and disabled,
 3 runs per configuration (12 runs total). Prefill, decode and token counts were
-measured server-side from splash <code>/metrics</code> counters (exact prefill/decode split).</p>
+measured server-side from splash <code>/metrics</code> counters (exact prefill/decode split).
+All runs were performed on a <strong>MacBook Pro M6 with 32 GB</strong> of memory.</p>
 
 <h2>Benchmark prompt</h2>
 <p>Every run used the exact same prompt, sent through <code>pi --print --approve</code>:</p>
@@ -159,7 +160,8 @@ text-only runs and allowed for vision runs.</p>
 
 <p class="note">Generated from the 12 run folders and <code>summary.tsv</code> in this repository.
 Raw per-run data: <code>&lt;run folder&gt;/benchmark-result.txt</code>, metrics snapshots in
-<code>metrics-before.txt</code> / <code>metrics-after.txt</code>, engine logs at the repo root.</p>
+<code>metrics-before.txt</code> / <code>metrics-after.txt</code>, the full pi session transcript in
+<code>pi-session.jsonl</code>, engine logs at the repo root.</p>
 
 </main>
 </body>

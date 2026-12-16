@@ -18,7 +18,7 @@ skateboard, kickflipping, pushed forward by his blasters:
 
 Measured per run (server-side from splash `/metrics`, exact prefill/decode split):
 prefill tokens & time, decode tokens & time, throughput, and MTP speculative-draft
-acceptance.
+acceptance. All runs were performed on a **MacBook Pro M6 with 32 GB** of memory.
 
 ## Headline results
 
@@ -39,7 +39,8 @@ Ironman animation is linked there.
 - `index.html` — the benchmark report (also served as the GitHub Pages site root)
 - `<model>-run<N>/` — one folder per run: `benchmark-result.txt` (measurements),
   `metrics-before.txt` / `metrics-after.txt` (raw splash metrics snapshots),
-  `pi-output.txt` (agent log), the produced animation HTML, and image policy for text runs
+  `pi-output.txt` (agent log), `pi-session.jsonl` (full pi session transcript),
+  the produced animation HTML, and image policy for text runs
 - `summary.tsv` — machine-readable summary of all runs
 - `engine-*.log` — splash engine startup/runtime logs per configuration
 - `scripts/ironman_benchmark.sh` — the benchmark harness (runs pi against the engine,
