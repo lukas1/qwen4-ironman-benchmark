@@ -16,6 +16,8 @@
   th { background:var(--panel); }
   td:first-child, th:first-child { text-align:left; }
   tr:nth-child(even) td { background:rgba(255,255,255,.02); }
+  tr.group td { background:#223041; text-align:left; font-weight:700; color:var(--accent); }
+  tr.group + tr td { background:rgba(255,255,255,.02); }
   a { color:var(--accent); text-decoration:none; }
   a:hover { text-decoration:underline; }
   .best { color:var(--good); font-weight:600; }
@@ -25,6 +27,7 @@
   .card .win { font-size:1.15rem; font-weight:700; color:var(--good); }
   .card p { margin:.35rem 0 0; font-size:.85rem; color:var(--dim); }
   code { background:var(--panel); padding:.1rem .35rem; border-radius:4px; font-size:.85em; }
+  blockquote.prompt { background:var(--panel); border:1px solid var(--line); border-left:4px solid var(--accent); border-radius:6px; padding:.8rem 1.2rem; margin:.8rem 0; font-style:italic; }
   .note { color:var(--dim); font-size:.85rem; }
   dl.settings { display:grid; grid-template-columns:max-content 1fr; gap:.3rem 1.2rem; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:1rem 1.4rem; }
   dl.settings dt { color:var(--dim); }
@@ -36,24 +39,28 @@
 
 <h1>Ironman Benchmark — Qwen4-35B-A3B quantization comparison</h1>
 <p class="sub">Two quantizations of Qwen4-35B-A3B served through the splash engine, each with vision enabled and disabled,
-3 runs per configuration (12 runs total). Each run had the agent generate an infinite-loop 2D animation of
-Ironman on a skateboard, kickflipping, pushed forward by his blasters. Prefill, decode and token counts were
+3 runs per configuration (12 runs total). Prefill, decode and token counts were
 measured server-side from splash <code>/metrics</code> counters (exact prefill/decode split).</p>
+
+<h2>Benchmark prompt</h2>
+<p>Every run used the exact same prompt, sent through <code>pi --print --approve</code>:</p>
+<blockquote class="prompt">Make a 2D animation in javascript. The animation should be an infinite loop of Ironman on a skateboard that is pushing forward with the help of his blasters and does a kickflip.</blockquote>
+<p class="note">The task: the agent writes the animation itself; images were blocked for text-only runs
+and allowed for vision runs. The final Ironman animation of each run is linked in the table below.</p>
 
 <h2>Headline results</h2>
 <div class="cards">
   <div class="card">
     <h3>Best prefill</h3>
-    <div class="win">Jundot oQ3h-mtp, vision enabled</div>
-    <p>Average 1.43 ms/prefill token (vs 1.52 text, 2.63 unsloth text, 2.88 unsloth vision).
-       Fastest single prefill run: Jundot text run 1 at 189 ms for 90 tokens;
-       fastest per-token single run: unsloth text run 2 at 0.68 ms/tok.</p>
+    <div class="win">unsloth UD-Q4_K_M, text only</div>
+    <p>Average 943 prefill tok/s across its runs (vs 800 Jundot text, 713 Jundot vision, 692 unsloth vision).
+       Best single prefill run: unsloth text run 2 at 1,480 tok/s over 15,429 tokens.</p>
   </div>
   <div class="card">
     <h3>Best decode</h3>
     <div class="win">Jundot oQ3h-mtp, vision enabled</div>
-    <p>Average 112.7 tok/s decode (vs 108.0 text, 87.1 unsloth text, 83.0 unsloth vision).
-       Fastest single run: Jundot text run 1 at 120.3 tok/s.</p>
+    <p>Average 112.7 tok/s decode (vs 108.0 Jundot text, 87.1 unsloth text, 83.0 unsloth vision).
+       Best single run: Jundot text run 1 at 120.3 tok/s.</p>
   </div>
   <div class="card">
     <h3>Least tokens generated</h3>
@@ -64,52 +71,55 @@ measured server-side from splash <code>/metrics</code> counters (exact prefill/d
   </div>
 </div>
 <p class="note">Note: prefill token counts vary widely between runs of the same configuration because splash
-reuses prompt parts from its persistent cache — a run whose prompts are mostly cached prefills very few tokens.
-The unsloth build shows a much higher MTP draft acceptance ratio (0.53–0.61 vs 0.35–0.41 for Jundot),
+reuses prompt parts from its persistent cache — a run whose prompts are mostly cached prefills very few tokens,
+and tiny prefills are dominated by fixed overhead, which drags their tok/s down. Comparing the two largest
+prefills of each model (unsloth text run 2: 1,480 tok/s vs Jundot text run 3: 1,340 tok/s; unsloth vision run 3:
+1,237 tok/s vs Jundot vision run 2: 859 tok/s) shows unsloth prefilling faster per token in both modes.
+The unsloth build also shows a much higher MTP draft acceptance ratio (0.53–0.61 vs 0.35–0.41 for Jundot),
 yet its per-token decode is still slower (~11–12.5 ms/tok vs ~8.3–10 ms/tok).</p>
 
 <h2>All runs</h2>
 <table>
   <thead>
     <tr>
-      <th>Configuration</th><th>Run</th><th>Wall time</th>
-      <th>Prefill tokens</th><th>Prefill ms</th><th>Prefill ms/tok</th>
+      <th>Run</th><th>Wall time</th>
+      <th>Prefill tokens</th><th>Prefill ms</th><th>Prefill tok/s</th>
       <th>Decode tokens</th><th>Decode ms</th><th>Decode ms/tok</th><th>Decode tok/s</th>
       <th>Total tokens</th><th>MTP acceptance</th><th>Animation</th>
     </tr>
   </thead>
   <tbody>
-    <tr><td rowspan="4">Jundot/Qwen4-35B-A3B-oQ3h-mtp<br><span class="note">(text only)</span></td>
-        <td>1</td><td>52 s</td><td>90</td><td>189.4</td><td>2.10</td><td>6,199</td><td>51,549</td><td>8.32</td><td class="best">120.3</td><td>6,289</td><td>0.366</td>
-        <td><a href="Jundot-Qwen4-35B-A3B-oQ3h-mtp-run1/ironman-skateboard.html">animation</a> · <a href="Jundot-Qwen4-35B-A3B-oQ3h-mtp-run1/benchmark-result.txt">data</a></td></tr>
-    <tr><td>2</td><td>135 s</td><td>142</td><td>243.0</td><td>1.71</td><td>13,745</td><td>133,147</td><td>9.69</td><td>103.2</td><td>13,887</td><td>0.349</td>
-        <td><a href="Jundot-Qwen4-35B-A3B-oQ3h-mtp-run2/ironman-skateboard.html">animation</a> · <a href="Jundot-Qwen4-35B-A3B-oQ3h-mtp-run2/benchmark-result.txt">data</a></td></tr>
-    <tr><td>3</td><td>265 s</td><td>18,943</td><td>14,141</td><td>0.75</td><td>24,254</td><td>241,384</td><td>9.95</td><td>100.5</td><td>43,197</td><td>0.349</td>
-        <td><a href="Jundot-Qwen4-35B-A3B-oQ3h-mtp-run3/ironman-kickflip.html">animation</a> · <a href="Jundot-Qwen4-35B-A3B-oQ3h-mtp-run3/benchmark-result.txt">data</a></td></tr>
+    <tr class="group"><td colspan="12">Jundot/Qwen4-35B-A3B-oQ3h-mtp — text only</td></tr>
+    <tr><td>1</td><td>52 s</td><td>90</td><td>189.4</td><td>475.2</td><td>6,199</td><td>51,549</td><td>8.32</td><td class="best">120.3</td><td>6,289</td><td>0.366</td>
+        <td><a href="Jundot-Qwen4-35B-A3B-oQ3h-mtp-run1/ironman-skateboard.html" target="_blank" rel="noopener">animation</a> · <a href="Jundot-Qwen4-35B-A3B-oQ3h-mtp-run1/benchmark-result.txt" target="_blank" rel="noopener">data</a></td></tr>
+    <tr><td>2</td><td>135 s</td><td>142</td><td>243.0</td><td>584.4</td><td>13,745</td><td>133,147</td><td>9.69</td><td>103.2</td><td>13,887</td><td>0.349</td>
+        <td><a href="Jundot-Qwen4-35B-A3B-oQ3h-mtp-run2/ironman-skateboard.html" target="_blank" rel="noopener">animation</a> · <a href="Jundot-Qwen4-35B-A3B-oQ3h-mtp-run2/benchmark-result.txt" target="_blank" rel="noopener">data</a></td></tr>
+    <tr><td>3</td><td>265 s</td><td>18,943</td><td>14,141</td><td>1,339.6</td><td>24,254</td><td>241,384</td><td>9.95</td><td>100.5</td><td>43,197</td><td>0.349</td>
+        <td><a href="Jundot-Qwen4-35B-A3B-oQ3h-mtp-run3/ironman-kickflip.html" target="_blank" rel="noopener">animation</a> · <a href="Jundot-Qwen4-35B-A3B-oQ3h-mtp-run3/benchmark-result.txt" target="_blank" rel="noopener">data</a></td></tr>
 
-    <tr><td rowspan="4">Jundot/Qwen4-35B-A3B-oQ3h-mtp<br><span class="note">(vision)</span></td>
-        <td>1</td><td>54 s</td><td>192</td><td>292.9</td><td>1.53</td><td>6,262</td><td>52,836</td><td>8.44</td><td>118.5</td><td>6,454</td><td>0.412</td>
-        <td><a href="Jundot-Qwen4-35B-A3B-oQ3h-mtp-vision-run1/ironman-skate.html">animation</a> · <a href="Jundot-Qwen4-35B-A3B-oQ3h-mtp-vision-run1/benchmark-result.txt">data</a></td></tr>
-    <tr><td>2</td><td>222 s</td><td>9,336</td><td>10,870</td><td class="best">1.16</td><td>20,450</td><td>202,029</td><td>9.88</td><td>101.2</td><td>29,786</td><td>0.353</td>
-        <td><a href="Jundot-Qwen4-35B-A3B-oQ3h-mtp-vision-run2/ironman-kickflip.html">animation</a> · <a href="Jundot-Qwen4-35B-A3B-oQ3h-mtp-vision-run2/benchmark-result.txt">data</a></td></tr>
-    <tr><td>3</td><td>71 s</td><td>170</td><td>272.8</td><td>1.60</td><td>8,349</td><td>70,501</td><td>8.44</td><td>118.4</td><td class="best">8,519</td><td>0.404</td>
-        <td><a href="Jundot-Qwen4-35B-A3B-oQ3h-mtp-vision-run3/ironman-kickflip.html">animation</a> · <a href="Jundot-Qwen4-35B-A3B-oQ3h-mtp-vision-run3/benchmark-result.txt">data</a></td></tr>
+    <tr class="group"><td colspan="12">Jundot/Qwen4-35B-A3B-oQ3h-mtp — vision</td></tr>
+    <tr><td>1</td><td>54 s</td><td>192</td><td>292.9</td><td>655.6</td><td>6,262</td><td>52,836</td><td>8.44</td><td>118.5</td><td>6,454</td><td>0.412</td>
+        <td><a href="Jundot-Qwen4-35B-A3B-oQ3h-mtp-vision-run1/ironman-skate.html" target="_blank" rel="noopener">animation</a> · <a href="Jundot-Qwen4-35B-A3B-oQ3h-mtp-vision-run1/benchmark-result.txt" target="_blank" rel="noopener">data</a></td></tr>
+    <tr><td>2</td><td>222 s</td><td>9,336</td><td>10,870</td><td>858.9</td><td>20,450</td><td>202,029</td><td>9.88</td><td>101.2</td><td>29,786</td><td>0.353</td>
+        <td><a href="Jundot-Qwen4-35B-A3B-oQ3h-mtp-vision-run2/ironman-kickflip.html" target="_blank" rel="noopener">animation</a> · <a href="Jundot-Qwen4-35B-A3B-oQ3h-mtp-vision-run2/benchmark-result.txt" target="_blank" rel="noopener">data</a></td></tr>
+    <tr><td>3</td><td>71 s</td><td>170</td><td>272.8</td><td>623.2</td><td>8,349</td><td>70,501</td><td>8.44</td><td>118.4</td><td class="best">8,519</td><td>0.404</td>
+        <td><a href="Jundot-Qwen4-35B-A3B-oQ3h-mtp-vision-run3/ironman-kickflip.html" target="_blank" rel="noopener">animation</a> · <a href="Jundot-Qwen4-35B-A3B-oQ3h-mtp-vision-run3/benchmark-result.txt" target="_blank" rel="noopener">data</a></td></tr>
 
-    <tr><td rowspan="4">unsloth/Qwen4-35B-A3B-GGUF<br>UD-Q4_K_M <span class="note">(text only)</span></td>
-        <td>1</td><td>70 s</td><td>6,138</td><td>5,148</td><td>0.84</td><td>5,725</td><td>63,426</td><td>11.08</td><td>90.3</td><td>11,863</td><td class="best">0.607</td>
-        <td><a href="unsloth-Qwen4-35B-A3B-UD-Q4_K_M-run1/ironman-skateboard.html">animation</a> · <a href="unsloth-Qwen4-35B-A3B-UD-Q4_K_M-run1/benchmark-result.txt">data</a></td></tr>
-    <tr><td>2</td><td>206 s</td><td>15,429</td><td>10,422</td><td class="best">0.68</td><td>15,710</td><td>194,240</td><td>12.36</td><td>80.9</td><td>31,139</td><td>0.529</td>
-        <td><a href="unsloth-Qwen4-35B-A3B-UD-Q4_K_M-run2/ironman-kickflip/ironman-kickflip.html">animation</a> · <a href="unsloth-Qwen4-35B-A3B-UD-Q4_K_M-run2/benchmark-result.txt">data</a></td></tr>
-    <tr><td>3</td><td>102 s</td><td>170</td><td>1,082</td><td>6.36</td><td>8,997</td><td>99,986</td><td>11.11</td><td>90.0</td><td>9,167</td><td>0.589</td>
-        <td><a href="unsloth-Qwen4-35B-A3B-UD-Q4_K_M-run3/ironman-skateboard.html">animation</a> · <a href="unsloth-Qwen4-35B-A3B-UD-Q4_K_M-run3/benchmark-result.txt">data</a></td></tr>
+    <tr class="group"><td colspan="12">unsloth/Qwen4-35B-A3B-GGUF UD-Q4_K_M — text only</td></tr>
+    <tr><td>1</td><td>70 s</td><td>6,138</td><td>5,148</td><td>1,192.2</td><td>5,725</td><td>63,426</td><td>11.08</td><td>90.3</td><td>11,863</td><td class="best">0.607</td>
+        <td><a href="unsloth-Qwen4-35B-A3B-UD-Q4_K_M-run1/ironman-skateboard.html" target="_blank" rel="noopener">animation</a> · <a href="unsloth-Qwen4-35B-A3B-UD-Q4_K_M-run1/benchmark-result.txt" target="_blank" rel="noopener">data</a></td></tr>
+    <tr><td>2</td><td>206 s</td><td>15,429</td><td>10,422</td><td class="best">1,480.4</td><td>15,710</td><td>194,240</td><td>12.36</td><td>80.9</td><td>31,139</td><td>0.529</td>
+        <td><a href="unsloth-Qwen4-35B-A3B-UD-Q4_K_M-run2/ironman-kickflip/ironman-kickflip.html" target="_blank" rel="noopener">animation</a> · <a href="unsloth-Qwen4-35B-A3B-UD-Q4_K_M-run2/benchmark-result.txt" target="_blank" rel="noopener">data</a></td></tr>
+    <tr><td>3</td><td>102 s</td><td>170</td><td>1,082</td><td>157.1</td><td>8,997</td><td>99,986</td><td>11.11</td><td>90.0</td><td>9,167</td><td>0.589</td>
+        <td><a href="unsloth-Qwen4-35B-A3B-UD-Q4_K_M-run3/ironman-skateboard.html" target="_blank" rel="noopener">animation</a> · <a href="unsloth-Qwen4-35B-A3B-UD-Q4_K_M-run3/benchmark-result.txt" target="_blank" rel="noopener">data</a></td></tr>
 
-    <tr><td rowspan="4">unsloth/Qwen4-35B-A3B-GGUF<br>UD-Q4_K_M <span class="note">(vision)</span></td>
-        <td>1</td><td>233 s</td><td>5,304</td><td>7,763</td><td>1.46</td><td>17,998</td><td>218,113</td><td>12.12</td><td>82.5</td><td>23,302</td><td>0.549</td>
-        <td><a href="unsloth-Qwen4-35B-A3B-UD-Q4_K_M-vision-run1/ironman-skateboard.html">animation</a> · <a href="unsloth-Qwen4-35B-A3B-UD-Q4_K_M-vision-run1/benchmark-result.txt">data</a></td></tr>
-    <tr><td>2</td><td>93 s</td><td>185</td><td>1,180</td><td>6.38</td><td>7,867</td><td>91,026</td><td>11.57</td><td>86.4</td><td class="best">8,052</td><td>0.575</td>
-        <td><a href="unsloth-Qwen4-35B-A3B-UD-Q4_K_M-vision-run2/ironman-skate.html">animation</a> · <a href="unsloth-Qwen4-35B-A3B-UD-Q4_K_M-vision-run2/benchmark-result.txt">data</a></td></tr>
-    <tr><td>3</td><td>193 s</td><td>14,626</td><td>11,825</td><td>0.81</td><td>14,178</td><td>177,272</td><td>12.50</td><td>80.0</td><td>28,804</td><td>0.527</td>
-        <td><a href="unsloth-Qwen4-35B-A3B-UD-Q4_K_M-vision-run3/ironman-kickflip.html">animation</a> · <a href="unsloth-Qwen4-35B-A3B-UD-Q4_K_M-vision-run3/benchmark-result.txt">data</a></td></tr>
+    <tr class="group"><td colspan="12">unsloth/Qwen4-35B-A3B-GGUF UD-Q4_K_M — vision</td></tr>
+    <tr><td>1</td><td>233 s</td><td>5,304</td><td>7,763</td><td>683.2</td><td>17,998</td><td>218,113</td><td>12.12</td><td>82.5</td><td>23,302</td><td>0.549</td>
+        <td><a href="unsloth-Qwen4-35B-A3B-UD-Q4_K_M-vision-run1/ironman-skateboard.html" target="_blank" rel="noopener">animation</a> · <a href="unsloth-Qwen4-35B-A3B-UD-Q4_K_M-vision-run1/benchmark-result.txt" target="_blank" rel="noopener">data</a></td></tr>
+    <tr><td>2</td><td>93 s</td><td>185</td><td>1,180</td><td>156.8</td><td>7,867</td><td>91,026</td><td>11.57</td><td>86.4</td><td class="best">8,052</td><td>0.575</td>
+        <td><a href="unsloth-Qwen4-35B-A3B-UD-Q4_K_M-vision-run2/ironman-skate.html" target="_blank" rel="noopener">animation</a> · <a href="unsloth-Qwen4-35B-A3B-UD-Q4_K_M-vision-run2/benchmark-result.txt" target="_blank" rel="noopener">data</a></td></tr>
+    <tr><td>3</td><td>193 s</td><td>14,626</td><td>11,825</td><td>1,236.9</td><td>14,178</td><td>177,272</td><td>12.50</td><td>80.0</td><td>28,804</td><td>0.527</td>
+        <td><a href="unsloth-Qwen4-35B-A3B-UD-Q4_K_M-vision-run3/ironman-kickflip.html" target="_blank" rel="noopener">animation</a> · <a href="unsloth-Qwen4-35B-A3B-UD-Q4_K_M-vision-run3/benchmark-result.txt" target="_blank" rel="noopener">data</a></td></tr>
   </tbody>
 </table>
 <p class="note">Green marks the best value in each column across all 12 runs. Total tokens = prefill input tokens + decode output tokens,
@@ -118,13 +128,13 @@ as defined by the benchmark script. MTP acceptance = accepted / drafted speculat
 <h2>Per-configuration averages</h2>
 <table>
   <thead>
-    <tr><th>Configuration</th><th>Avg wall time</th><th>Avg prefill ms/tok</th><th>Avg decode ms/tok</th><th>Avg decode tok/s</th><th>Avg total tokens</th><th>Avg MTP acceptance</th></tr>
+    <tr><th>Configuration</th><th>Avg wall time</th><th>Avg prefill tok/s</th><th>Avg decode ms/tok</th><th>Avg decode tok/s</th><th>Avg total tokens</th><th>Avg MTP acceptance</th></tr>
   </thead>
   <tbody>
-    <tr><td>Jundot oQ3h-mtp (text)</td><td>150.7 s</td><td>1.52</td><td>9.32</td><td>108.0</td><td>21,124</td><td>0.355</td></tr>
-    <tr><td>Jundot oQ3h-mtp (vision)</td><td>115.7 s</td><td class="best">1.43</td><td>8.92</td><td class="best">112.7</td><td class="best">14,920</td><td>0.390</td></tr>
-    <tr><td>unsloth UD-Q4_K_M (text)</td><td>126.0 s</td><td>2.63</td><td>11.52</td><td>87.1</td><td>17,390</td><td class="best">0.575</td></tr>
-    <tr><td>unsloth UD-Q4_K_M (vision)</td><td>173.0 s</td><td>2.88</td><td>12.06</td><td>83.0</td><td>20,053</td><td>0.550</td></tr>
+    <tr><td>Jundot oQ3h-mtp (text)</td><td>150.7 s</td><td>799.7</td><td>9.32</td><td>108.0</td><td>21,124</td><td>0.355</td></tr>
+    <tr><td>Jundot oQ3h-mtp (vision)</td><td>115.7 s</td><td>712.6</td><td>8.92</td><td class="best">112.7</td><td class="best">14,920</td><td>0.390</td></tr>
+    <tr><td>unsloth UD-Q4_K_M (text)</td><td>126.0 s</td><td class="best">943.2</td><td>11.52</td><td>87.1</td><td>17,390</td><td class="best">0.575</td></tr>
+    <tr><td>unsloth UD-Q4_K_M (vision)</td><td>173.0 s</td><td>692.3</td><td>12.06</td><td>83.0</td><td>20,053</td><td>0.550</td></tr>
   </tbody>
 </table>
 
@@ -141,8 +151,6 @@ as defined by the benchmark script. MTP acceptance = accepted / drafted speculat
   <dt>SSD KV cache</dt><dd>up to ~1048576 tokens of context kept on the SSD cache for long requests</dd>
   <dt>Vision (GGUF / unsloth)</dt><dd>enabled via <code>--mmproj mmproj-BF16.gguf</code>; text-only runs use <code>--language-only</code></dd>
   <dt>Vision (MLX / Jundot)</dt><dd>vision tower ships inside the checkpoint (no mmproj); text-only runs use <code>--language-only</code></dd>
-  <dt>Served model name</dt><dd><code>Qwen4-35B-A3B</code></dd>
-  <dt>Mode</dt><dd>offline (<code>--offline</code>), no web UI, no idle release</dd>
 </dl>
 <p class="note">The two quantizations differ in format: Jundot is an oQ3h MLX checkpoint (original weights precision),
 unsloth is a UD-Q4_K_M GGUF (4-bit K-quant mixed). Both were driven through the same prompt and the same
