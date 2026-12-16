@@ -1,0 +1,15 @@
+Done — I created `ironman-kickflip.html`, a self-contained canvas animation (no dependencies). Open it in any browser:
+
+```bash
+open ironman-kickflip.html
+```
+
+**What you'll see in the infinite loop (~6.2s cycle):**
+1. **Cruise** — Iron Man rides his red-and-gold skateboard down a night street, palm repulsors and boot jets blasting cyan flames, with spark trails and speed streaks showing velocity.
+2. **Wind-up** — he crouches low, boost builds to max.
+3. **Kickflip** — he pops into the air while the board spins a full 360° beneath him, boosted by a burst of repulsor power.
+4. **Landing** — compressed landing with a dust puff, then he rolls away and the loop seamlessly restarts.
+
+**Extras baked in:** parallax skyline with lit windows, twinkling stars, moving dashed road lines synced to scroll speed, a dynamic shadow that shrinks as he jumps, and randomized flame/flicker effects. Syntax is verified — just open the file and it runs forever via `requestAnimationFrame`.
+
+Want any tweaks? I can change colors, add a HUD/score, slow-mo on the flip, or make it a standalone GIF-style export.

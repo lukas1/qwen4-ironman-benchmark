@@ -1,0 +1,35 @@
+Ironman animation benchmark — result
+====================================
+
+Alias:        qwen4_jundot
+Quant:        jundot
+Pi model:     Jundot/Qwen4-35B-A3B-oQ3h-mtp
+Run:          2 of 3
+Run folder:   /Users/lukas/Documents/Development/my-own/ai-test/ironman-benchmark-results/Jundot-Qwen4-35B-A3B-oQ3h-mtp-run2
+Pi exit code: 0
+Wall time:    135 s
+Image policy: images blocked (project .pi/settings.json)
+
+Server-side measurements (splash /metrics, exact prefill/decode split)
+----------------------------------------------------------------------
+Prefill input tokens:            142
+Prefill wall time:               242.966 ms
+Average prefill time/token:      1.71 ms
+Prefill throughput:              584.4 tok/s
+
+Decode output tokens:            13745
+Decode wall time:                133147 ms
+Average decode time/token:       9.69 ms
+Decode throughput:               103.2 tok/s
+Decode cycle wall time:          133512 ms
+
+TTFT p50 (last window):          105.396 ms
+Inter-token latency p50:         10.7575 ms
+Speculative draft acceptance:    0.349 (9688/27754)
+
+Pi session cross-check (/Users/lukas/.pi/agent/sessions/--Users-lukas-Documents-Development-my-own-ai-test-ironman-benchmark-results-Jundot-Qwen4-35B-A3B-oQ3h-mtp-run2--/2026-12-15T22-58-58-995Z_01a27bee-3733-7359-970f-4a30b9a3e846.jsonl)
+--------------------------------------
+Assistant turns: 3, output tokens: 13745, durationMs sum: 133822 ms
+
+Animation files produced:
+/Users/lukas/Documents/Development/my-own/ai-test/ironman-benchmark-results/Jundot-Qwen4-35B-A3B-oQ3h-mtp-run2/ironman-skateboard.html

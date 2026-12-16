@@ -1,0 +1,13 @@
+Done! Created `ironman-skate.html` — a self-contained canvas animation (syntax-checked). Just open it in a browser:
+
+```bash
+open ironman-skate.html
+```
+
+**What's in the loop (4-second cycle):**
+- 🛹 **Iron Man riding a skateboard** across a scrolling night city — parallax skyline, clouds, twinkling stars, and a moon
+- 🔥 **Blast propulsion** — glowing cyan repulsor bursts from his palms and boot with a particle jet trailing backward, pulsing glows, and speed lines as he rockets forward
+- 🤸 **Kickflip every cycle** — he hops and the board spins a full 360° beneath him, shadow shrinking on the jump, then lands back into the cruise
+- ♾️ **Infinite loop** — everything (road dashes, buildings, clouds) wraps seamlessly, so it runs forever
+
+Want any tweaks — e.g. daytime setting, multiple flips per cycle, sound effects, or a higher-resolution render?

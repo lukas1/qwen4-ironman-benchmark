@@ -1,0 +1,19 @@
+Done — `ironman-kickflip/ironman-kickflip.html` is a single self-contained file (no dependencies). Open it in any browser:
+
+```bash
+open ironman-kickflip/ironman-kickflip.html
+```
+
+**What you'll see (infinite loop, ~2.6s cycle):**
+
+1. **Crouch & pop** — Ironman rolls on the board, compresses, and the nose tips up
+2. **Ollie + kickflip** — he launches while the board spins a full 360° underneath him
+3. **Landing squash** — knees absorb the impact, then he rolls away
+
+**Animation details:**
+- **Blast propulsion**: repulsor flame cone + particle exhaust from his back hand blaster, plus dual boot jets, all rendered with additive blending and flicker
+- **Forward motion**: parallax scrolling dusk cityscape (two building layers with lit windows), scrolling road dashes, speed lines, and a glowing low sun
+- **Character**: red/gold armored figure with glowing cyan eye slit and arc reactor, posed leaning forward with one arm trailing the blast and one reaching ahead for balance
+- **Extras**: dynamic shadow that shrinks with jump height, twinkling stars, subtle idle bob while rolling
+
+Everything is procedural canvas drawing — tunable constants (`SPEED`, `LOOP`, `T_OFF`, `T_LAND`, jump heights) are at the top of the script if you want to tweak the pacing.

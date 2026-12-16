@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Ironman Kickflip — Infinite Loop</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0f1e; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+"use strict";
+
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+
+let W, H;
+function resize() {
+  W = canvas.width = window.innerWidth * devicePixelRatio;
+  H = canvas.height = window.innerHeight * devicePixelRatio;
+}
+window.addEventListener("resize", resize);
+resize();
+
+// ---------- timing ----------
+const LOOP_MS = 4200;          // one full kickflip cycle
+const START_TIME = performance.now();
+
+// ---------- helpers ----------
+const TAU = Math.PI * 2;
+const lerp = (a, b, t) => a + (b - a) * t;
+const ease = t => t < 0.5 ? 2*t*t : 1 - Math.pow(-2*t + 2, 2)/2;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// seeded pseudo-random for stable background details
+function seeded(i) {
+  const x = Math.sin(i * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+// ---------- background: scrolling night city ----------
+function drawBackground(scroll) {
+  // sky gradient
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, "#0b1026");
+  sky.addColorStop(0.6, "#1a2347");
+  sky.addColorStop(1, "#31214a");
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, H);
+
+  // moon
+  ctx.save();
+  ctx.fillStyle = "rgba(255, 244, 214, 0.9)";
+  ctx.beginPath();
+  ctx.arc(W * 0.82, H * 0.18, H * 0.05, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = "rgba(255, 244, 214, 0.12)";
+  ctx.beginPath();
+  ctx.arc(W * 0.82, H * 0.18, H * 0.09, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+
+  // stars
+  ctx.fillStyle = "rgba(255,255,255,0.7)";
+  for (let i = 0; i < 60; i++) {
+    const sx = (seeded(i) * W - scroll * 0.02) % W;
+    const sy = seeded(i + 99) * H * 0.5;
+    const tw = 0.5 + 0.5 * Math.sin(performance.now() / 700 + i);
+    ctx.globalAlpha = 0.3 + 0.5 * tw;
+    ctx.fillRect((sx + W) % W, sy, 2 * devicePixelRatio, 2 * devicePixelRatio);
+  }
+  ctx.globalAlpha = 1;
+
+  // far buildings (slow parallax)
+  drawBuildingLayer(scroll * 0.25, H * 0.62, "#141b38", 0, 0.5);
+  // near buildings (faster parallax, lit windows)
+  drawBuildingLayer(scroll * 0.6, H * 0.72, "#1d2650", 1, 0.9);
+}
+
+function drawBuildingLayer(offset, baseY, color, seedBase, windowGlow) {
+  const bw = W * 0.14;
+  const count = Math.ceil(W / bw) + 2;
+  const shift = (offset % bw);
+  ctx.fillStyle = color;
+  for (let i = -1; i < count; i++) {
+    const idx = Math.floor(offset / bw) + i;
+    const h = (0.12 + seeded(idx * 3 + seedBase) * 0.22) * H;
+    const x = i * bw - shift;
+    ctx.fillRect(x, baseY - h, bw * 0.82, h + (H - baseY));
+    // windows
+    ctx.fillStyle = `rgba(255, 214, 120, ${windowGlow})`;
+    for (let wy = 0; wy < Math.floor(h / (H * 0.03)); wy++) {
+      for (let wx = 0; wx < 3; wx++) {
+        if (seeded(idx * 57 + wy * 13 + wx * 7 + seedBase) > 0.55) {
+          ctx.fillRect(x + bw * 0.12 + wx * bw * 0.22, baseY - h + H * 0.015 + wy * H * 0.03,
+                       bw * 0.1, H * 0.012);
+        }
+      }
+    }
+    ctx.fillStyle = color;
+  }
+}
+
+function drawGround(scroll) {
+  const gy = H * 0.82;
+  const g = ctx.createLinearGradient(0, gy, 0, H);
+  g.addColorStop(0, "#2a2f45");
+  g.addColorStop(1, "#161927");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, gy, W, H - gy);
+
+  // road line markings scrolling past
+  ctx.strokeStyle = "rgba(255, 230, 150, 0.55)";
+  ctx.lineWidth = H * 0.008;
+  ctx.setLineDash([W * 0.05, W * 0.05]);
+  ctx.lineDashOffset = scroll % (W * 0.1);
+  ctx.beginPath();
+  ctx.moveTo(0, gy + (H - gy) * 0.45);
+  ctx.lineTo(W, gy + (H - gy) * 0.45);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+// ---------- Ironman ----------
+// Draws Ironman standing on the board at origin (feet at 0,0),
+// scaled so total height ~1 unit * s.
+const RED = "#b02a2a";
+const RED_DARK = "#7d1d1d";
+const GOLD = "#f2b53a";
+const GOLD_DARK = "#c98d1f";
+
+function drawIronman(t, opts) {
+  // opts: { boardSpin, bodyTilt, armSwing, legBend, glowPulse }
+  const s = H * 0.00042; // scale factor
+
+  ctx.save();
+  ctx.scale(s, s);
+
+  const { boardSpin, bodyTilt, armSwing, legBend, glowPulse } = opts;
+
+  // ---- repulsor blasts from hands & feet ----
+  drawBlast(-78, -10, glowPulse, 1);      // left hand
+  drawBlast(96, -6, glowPulse, 0.9);      // right hand
+  drawBlast(-46, 6, glowPulse * 0.8, 0.7); // left boot
+  drawBlast(52, 6, glowPulse * 0.8, 0.7);  // right boot
+
+  // ---- skateboard (spins around its center for the kickflip) ----
+  ctx.save();
+  ctx.translate(0, -8);
+  ctx.rotate(boardSpin);
+  // deck
+  ctx.fillStyle = "#3a2b1c";
+  roundRect(-95, -7, 190, 14, 7);
+  // colored underside stripe
+  ctx.fillStyle = "#c8332b";
+  roundRect(-88, -3, 176, 6, 3);
+  // nose & tail kicks
+  ctx.fillStyle = "#3a2b1c";
+  ctx.beginPath();
+  ctx.moveTo(-95, -7); ctx.quadraticCurveTo(-118, -12, -122, -28);
+  ctx.lineTo(-112, -30); ctx.quadraticCurveTo(-106, -14, -88, -7);
+  ctx.closePath(); ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(95, -7); ctx.quadraticCurveTo(118, -12, 122, -28);
+  ctx.lineTo(112, -30); ctx.quadraticCurveTo(106, -14, 88, -7);
+  ctx.closePath(); ctx.fill();
+  // wheels
+  ctx.fillStyle = "#e8e3d8";
+  circle(-62, 12, 10);
+  circle(62, 12, 10);
+  ctx.fillStyle = "#8f887a";
+  circle(-62, 12, 4);
+  circle(62, 12, 4);
+  ctx.restore();
+
+  // ---- Ironman body ----
+  ctx.save();
+  ctx.rotate(bodyTilt);
+
+  const bend = legBend; // 0..1 crouch amount
+
+  // legs (bent when crouching / landing)
+  // left leg
+  ctx.strokeStyle = RED;
+  ctx.lineCap = "round";
+  ctx.lineWidth = 16;
+  ctx.beginPath();
+  ctx.moveTo(-18, -46 + bend * 8);
+  ctx.quadraticCurveTo(-40, -28 + bend * 6, -30, -14);
+  ctx.stroke();
+  // right leg
+  ctx.beginPath();
+  ctx.moveTo(20, -46 + bend * 8);
+  ctx.quadraticCurveTo(44, -26 + bend * 6, 34, -14);
+  ctx.stroke();
+  // thigh plating
+  ctx.strokeStyle = RED_DARK;
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(-20, -44 + bend * 8); ctx.lineTo(-32, -34 + bend * 5); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(22, -44 + bend * 8); ctx.lineTo(36, -32 + bend * 5); ctx.stroke();
+
+  // boots
+  ctx.fillStyle = GOLD;
+  roundRect(-44, -18, 30, 12, 5);
+  roundRect(22, -18, 30, 12, 5);
+
+  // torso
+  const torsoGrad = ctx.createLinearGradient(-30, -110, 30, -40);
+  torsoGrad.addColorStop(0, "#c33434");
+  torsoGrad.addColorStop(0.5, RED);
+  torsoGrad.addColorStop(1, RED_DARK);
+  ctx.fillStyle = torsoGrad;
+  ctx.beginPath();
+  ctx.moveTo(-30, -100);
+  ctx.quadraticCurveTo(-38, -70, -26, -44);
+  ctx.lineTo(26, -44);
+  ctx.quadraticCurveTo(38, -70, 30, -100);
+  ctx.closePath();
+  ctx.fill();
+
+  // abs plating (gold)
+  ctx.fillStyle = GOLD;
+  roundRect(-14, -78, 28, 30, 6);
+  ctx.strokeStyle = GOLD_DARK;
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(-14, -68); ctx.lineTo(14, -68); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-14, -58); ctx.lineTo(14, -58); ctx.stroke();
+
+  // chest arc reactor (glowing)
+  const rg = ctx.createRadialGradient(0, -92, 2, 0, -92, 16);
+  rg.addColorStop(0, "#e6fbff");
+  rg.addColorStop(0.4, "#7de8ff");
+  rg.addColorStop(1, "rgba(125,232,255,0)");
+  ctx.fillStyle = rg;
+  circle(0, -92, 16);
+  ctx.fillStyle = "#bdf3ff";
+  circle(0, -92, 7);
+
+  // shoulders
+  ctx.fillStyle = RED_DARK;
+  circle(-34, -98, 12);
+  circle(34, -98, 12);
+
+  // arms — swing for balance
+  ctx.strokeStyle = RED;
+  ctx.lineWidth = 13;
+  ctx.lineCap = "round";
+  // left arm (back)
+  ctx.beginPath();
+  ctx.moveTo(-34, -96);
+  ctx.quadraticCurveTo(-70, -80 + armSwing * 10, -78, -58 + armSwing * 16);
+  ctx.stroke();
+  // right arm (front)
+  ctx.beginPath();
+  ctx.moveTo(34, -96);
+  ctx.quadraticCurveTo(70, -86 - armSwing * 8, 86, -70 - armSwing * 10);
+  ctx.stroke();
+  // gold gloves
+  ctx.fillStyle = GOLD;
+  circle(-78, -56 + armSwing * 16, 9);
+  circle(88, -68 - armSwing * 10, 9);
+
+  // head
+  ctx.fillStyle = RED;
+  ctx.beginPath();
+  ctx.moveTo(-16, -128);
+  ctx.quadraticCurveTo(0, -140, 16, -128);
+  ctx.lineTo(14, -108);
+  ctx.quadraticCurveTo(0, -98, -14, -108);
+  ctx.closePath();
+  ctx.fill();
+  // face plate
+  ctx.fillStyle = GOLD;
+  ctx.beginPath();
+  ctx.moveTo(-8, -126);
+  ctx.lineTo(8, -126);
+  ctx.lineTo(6, -104);
+  ctx.lineTo(-6, -104);
+  ctx.closePath();
+  ctx.fill();
+  // eyes (glowing slits)
+  ctx.strokeStyle = "#aef4ff";
+  ctx.lineWidth = 4;
+  ctx.shadowColor = "#7de8ff";
+  ctx.shadowBlur = 12;
+  ctx.beginPath(); ctx.moveTo(-11, -118); ctx.lineTo(-3, -116); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(11, -118); ctx.lineTo(3, -116); ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  ctx.restore(); // body tilt
+  ctx.restore(); // scale
+
+  function circle(x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); }
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+// repulsor blast: glowing cone shooting down/back from a point
+function drawBlast(x, y, pulse, strength) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(Math.PI * 0.72); // point down-left (pushes him right/forward)
+
+  const len = 90 + pulse * 60;
+  const g = ctx.createLinearGradient(0, 0, len, 0);
+  g.addColorStop(0, `rgba(200, 250, 255, ${0.95 * strength})`);
+  g.addColorStop(0.4, `rgba(110, 220, 255, ${0.7 * strength})`);
+  g.addColorStop(1, "rgba(110, 220, 255, 0)");
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(0, -7 - pulse * 3);
+  ctx.quadraticCurveTo(len * 0.5, -14 - pulse * 6, len, 0);
+  ctx.quadraticCurveTo(len * 0.5, 14 + pulse * 6, 0, 7 + pulse * 3);
+  ctx.closePath();
+  ctx.fill();
+
+  // bright core
+  const cg = ctx.createRadialGradient(0, 0, 1, 0, 0, 14);
+  cg.addColorStop(0, "rgba(255,255,255,0.95)");
+  cg.addColorStop(1, "rgba(150,230,255,0)");
+  ctx.fillStyle = cg;
+  ctx.beginPath();
+  ctx.arc(0, 0, 14, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+}
+
+// ---------- animation state machine ----------
+// Each LOOP_MS cycle:
+//   0%..60%  : cruise, slight bobbing, blasters steady
+//   60%..70% : crouch (load up)
+//   70%..95% : kickflip! board spins 360°, Ironman jumps
+//   95%..100%: land with a bend, ready to cruise again
+function frame() {
+  const now = performance.now();
+  const tCycle = ((now - START_TIME) % LOOP_MS) / LOOP_MS; // 0..1
+  const scroll = now * 0.45 * devicePixelRatio;
+
+  drawBackground(scroll);
+  drawGround(scroll);
+
+  // ----- pose parameters -----
+  const bob = Math.sin(now / 260) * 4;          // gentle hover bob
+  let jump = 0, boardSpin = 0, crouch = 0, tilt = Math.sin(now / 500) * 0.04;
+
+  if (tCycle < 0.60) {
+    // cruising
+    crouch = 0.1 + 0.05 * Math.sin(now / 260);
+  } else if (tCycle < 0.70) {
+    // wind-up crouch
+    const p = ease((tCycle - 0.60) / 0.10);
+    crouch = lerp(0.15, 1.0, p);
+    tilt = lerp(tilt, -0.12, p);
+  } else if (tCycle < 0.95) {
+    // kickflip in the air
+    const p = (tCycle - 0.70) / 0.25;
+    jump = Math.sin(p * Math.PI) * H * 0.10;               // hop arc
+    boardSpin = p * TAU;                                    // one full flip
+    crouch = lerp(1.0, 0.3, Math.min(1, p * 2));
+    tilt = Math.sin(p * TAU) * 0.15;
+  } else {
+    // landing squash
+    const p = (tCycle - 0.95) / 0.05;
+    crouch = lerp(1.0, 0.15, ease(p));
+  }
+
+  // pulse for blasters — stronger during the jump
+  const pulse = 0.5 + 0.5 * Math.sin(now / 90);
+  const boost = (tCycle > 0.60 && tCycle < 0.95) ? 1.8 : 1.0;
+
+  // ----- place him on screen -----
+  const gx = H * 0.82;                       // ground line
+  const scale = H * 0.00042;
+  const feetY = gx - 40 * scale * 3 - jump + bob;
+
+  // motion streaks when boosting
+  if (boost > 1) {
+    ctx.strokeStyle = "rgba(160, 230, 255, 0.35)";
+    ctx.lineWidth = 2 * devicePixelRatio;
+    for (let i = 0; i < 6; i++) {
+      const sy = feetY - (i * 30 + 20) * scale * 3;
+      const sx = W * 0.22 - (now * 0.8 % (W * 0.15));
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx - W * 0.08, sy);
+      ctx.stroke();
+    }
+  }
+
+  ctx.save();
+  ctx.translate(W * 0.35, feetY);
+
+  // glow puddle under the blasts
+  const glow = ctx.createRadialGradient(-40 * scale * 3, 20, 5, -40 * scale * 3, 20, 160 * scale * 3);
+  glow.addColorStop(0, "rgba(140, 225, 255, 0.5)");
+  glow.addColorStop(1, "rgba(140, 225, 255, 0)");
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(-40 * scale * 3, 20, 160 * scale * 3, 0, TAU);
+  ctx.fill();
+
+  drawIronman(tCycle, {
+    boardSpin,
+    bodyTilt: tilt,
+    armSwing: 0.5 + 0.5 * Math.sin(now / 300),
+    legBend: crouch,
+    glowPulse: pulse * boost,
+  });
+  ctx.restore();
+
+  requestAnimationFrame(frame);
+}
+
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

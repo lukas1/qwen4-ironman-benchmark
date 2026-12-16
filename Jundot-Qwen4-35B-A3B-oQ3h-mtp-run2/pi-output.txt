@@ -1,0 +1,13 @@
+Done! I created **`ironman-skateboard.html`** — a self-contained canvas animation (no dependencies). Just open it in a browser:
+
+```bash
+open ironman-skateboard.html
+```
+
+**What you'll see (6-second infinite loop):**
+
+1. **Cruise** — Ironman crouched on his skateboard, racing through a dusk city skyline with parallax buildings, lit windows, stars, and a low sun. His repulsor palms fire flickering cyan blast cones that push him forward, with drifting particle sparks and speed lines.
+2. **Kickflip** — every cycle he pops up, the board spins a full 360° beneath him (with extra leg extension and a mid-air blast boost), while his shadow shrinks on the pavement.
+3. **Landing** — gold sparks fly off the wheels, the camera does a little shake, and a big repulsor burst powers him back into the cruise — then it repeats forever.
+
+Details included: glowing arc reactor and eyes, gold faceplate/crest on the helmet, deck with nose/tail kicks and glowing wheel hubs, lane-dash road scrolling, and devicePixelRatio-aware rendering for crisp visuals. The JS passes `node --check`, so it's syntax-clean.

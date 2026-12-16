@@ -1,0 +1,35 @@
+Ironman animation benchmark — result
+====================================
+
+Alias:        qwen4_unsloth
+Quant:        unsloth
+Pi model:     unsloth/Qwen4-35B-A3B-GGUF
+Run:          3 of 3
+Run folder:   /Users/lukas/Documents/Development/my-own/ai-test/ironman-benchmark-results/unsloth-Qwen4-35B-A3B-UD-Q4_K_M-run3
+Pi exit code: 0
+Wall time:    102 s
+Image policy: images blocked (project .pi/settings.json)
+
+Server-side measurements (splash /metrics, exact prefill/decode split)
+----------------------------------------------------------------------
+Prefill input tokens:            170
+Prefill wall time:               1082 ms
+Average prefill time/token:      6.36 ms
+Prefill throughput:              157.1 tok/s
+
+Decode output tokens:            8997
+Decode wall time:                99985.9 ms
+Average decode time/token:       11.11 ms
+Decode throughput:               90.0 tok/s
+Decode cycle wall time:          100315 ms
+
+TTFT p50 (last window):          84.8945 ms
+Inter-token latency p50:         12.5883 ms
+Speculative draft acceptance:    0.589 (6334/10762)
+
+Pi session cross-check (/Users/lukas/.pi/agent/sessions/--Users-lukas-Documents-Development-my-own-ai-test-ironman-benchmark-results-unsloth-Qwen4-35B-A3B-UD-Q4_K_M-run3--/2026-12-15T23-17-20-047Z_01a27bff-042f-75f6-973a-20c15dfb604b.jsonl)
+--------------------------------------
+Assistant turns: 4, output tokens: 8997, durationMs sum: 101468 ms
+
+Animation files produced:
+/Users/lukas/Documents/Development/my-own/ai-test/ironman-benchmark-results/unsloth-Qwen4-35B-A3B-UD-Q4_K_M-run3/ironman-skateboard.html

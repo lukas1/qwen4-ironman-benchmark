@@ -1,0 +1,13 @@
+The kickflip frame confirms everything works — Ironman airborne with the board spinning beneath him (wheels up mid-rotation), repulsor blast firing, dust puff from the pop, and the "KICKFLIP!" banner. 
+
+**Done: `ironman-kickflip.html`** — a single self-contained file, just open it in a browser.
+
+What's in the animation (pure canvas + JS, no libraries):
+
+- **Infinite 6-second loop** — everything is driven by `t % T`, so it cycles seamlessly forever
+- **Ironman** drawn with vector shapes: red/gold armor, glowing eye and arc reactor, bent-knee cruising stance, knees tucking mid-flip
+- **Blast propulsion**: a glowing repulsor on his back palm emits a continuous particle exhaust stream (white → yellow → orange, additive blending), plus speed lines and a scrolling city/road with parallax buildings and a low sun
+- **Kickflip** (3.6s–5.2s of each loop): he ollies, the board does a full eased 360° rotation beneath his feet, kick-burst flames at the tail on the pop, sparks + dust on the landing catch, and a "KICKFLIP!" banner
+- Extras: twinkling stars, lit building windows, dynamic shadow that shrinks with airtime, cruising bob
+
+I also added a small `?t=SECONDS` URL parameter (e.g. `ironman-kickflip.html?t=4.4`) that starts the loop at any point — handy for jumping straight to the flip.

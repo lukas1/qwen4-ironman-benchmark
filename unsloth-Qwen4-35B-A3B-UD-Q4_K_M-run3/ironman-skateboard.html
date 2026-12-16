@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Iron Man — Skateboard Kickflip Loop</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0e1a; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #label {
+    position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%);
+    color: #9fb4ff; font-family: monospace; font-size: 13px; letter-spacing: 2px;
+    opacity: .6; pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="label">IRON MAN &nbsp;·&nbsp; BLASTER-POWERED SKATE SESSION &nbsp;·&nbsp; INFINITE KICKFLIP</div>
+<script>
+"use strict";
+
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+
+let W = 0, H = 0, DPR = 1;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = W * DPR; canvas.height = H * DPR;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+window.addEventListener("resize", resize);
+resize();
+
+// ---------------------------------------------------------------- utilities
+const TAU = Math.PI * 2;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+// deterministic pseudo-random from an integer (for seamless infinite scenery)
+function hash(n) {
+  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+const smooth = p => p * p * (3 - 2 * p);
+
+// ---------------------------------------------------------------- timeline
+// One full trick cycle every CYCLE seconds; everything else is periodic in t,
+// so the whole animation loops forever with no state resets.
+const CYCLE = 4.0;          // seconds per kickflip cycle
+const FLIP_START = 2.55;    // when the flip begins in the cycle
+const FLIP_DUR   = 1.15;    // flip duration
+const BOARD_LEN  = 92;
+
+function flipState(t) {
+  const tm = t % CYCLE;
+  const p = clamp((tm - FLIP_START) / FLIP_DUR, 0, 1);
+  const e = smooth(p);
+  return {
+    active: p > 0 && p < 1,
+    p,
+    angle: e * TAU,                 // one full 360° kickflip rotation
+    hop: Math.sin(p * Math.PI),     // 0..1..0 vertical hop envelope
+    tuck: Math.sin(p * Math.PI),    // legs tuck while airborne
+    pre: clamp((tm - (FLIP_START - 0.35)) / 0.35, 0, 1) * (tm < FLIP_START ? 1 : 0) // crouch wind-up
+  };
+}
+
+// ---------------------------------------------------------------- particles
+const particles = [];
+function spawnParticles(x, y, vx0, vy0, n, spread, hue) {
+  for (let i = 0; i < n; i++) {
+    particles.push({
+      x, y,
+      vx: vx0 - 60 - Math.random() * 260,
+      vy: vy0 + (Math.random() - 0.5) * spread,
+      life: 0.25 + Math.random() * 0.35,
+      age: 0,
+      r: 2 + Math.random() * 3.5,
+      hue: hue + (Math.random() - 0.5) * 30
+    });
+  }
+  if (particles.length > 400) particles.splice(0, particles.length - 400);
+}
+function updateParticles(dt) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.age += dt;
+    if (p.age >= p.life) { particles.splice(i, 1); continue; }
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vx *= (1 - 1.5 * dt);
+    p.vy *= (1 - 2.0 * dt);
+  }
+}
+function drawParticles() {
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  for (const p of particles) {
+    const k = 1 - p.age / p.life;
+    ctx.globalAlpha = k * 0.9;
+    ctx.fillStyle = `hsl(${p.hue * k + 8 * (1 - k)}, 100%, ${55 + 30 * k}%)`;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r * k + 0.5, 0, TAU);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------- scenery
+// Buildings & clouds are generated from an integer grid cell + hash, so the
+// world is seamless and truly infinite in both directions.
+const CITY_SPAN = 140;   // px per building cell
+const CITY_SPEED = 190;  // px/s world scroll
+const CLOUD_SPAN = 320;
+const CLOUD_SPEED = 40;
+
+function groundY() { return H * 0.78; }
+
+function drawSky() {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, "#0d1030");
+  g.addColorStop(0.45, "#2a2f63");
+  g.addColorStop(0.75, "#8a4d63");
+  g.addColorStop(1, "#d98a4a");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+
+  // low sun
+  const sx = W * 0.72, sy = H * 0.62;
+  const sg = ctx.createRadialGradient(sx, sy, 8, sx, sy, 220);
+  sg.addColorStop(0, "rgba(255,220,150,0.95)");
+  sg.addColorStop(0.25, "rgba(255,170,90,0.45)");
+  sg.addColorStop(1, "rgba(255,150,80,0)");
+  ctx.fillStyle = sg;
+  ctx.beginPath(); ctx.arc(sx, sy, 220, 0, TAU); ctx.fill();
+}
+
+function drawClouds(t) {
+  const off = (t * CLOUD_SPEED) % CLOUD_SPAN;
+  ctx.save();
+  for (let cell = -1; cell < W / CLOUD_SPAN + 2; cell++) {
+    const idx = Math.floor((t * CLOUD_SPEED) / CLOUD_SPAN) + cell;
+    const x = cell * CLOUD_SPAN - off + hash(idx) * 160;
+    const y = H * 0.12 + hash(idx + 99) * H * 0.3;
+    const s = 0.6 + hash(idx + 7) * 1.1;
+    ctx.globalAlpha = 0.16 + hash(idx + 31) * 0.15;
+    ctx.fillStyle = "#ffd9c2";
+    ctx.beginPath();
+    ctx.ellipse(x, y, 60 * s, 16 * s, 0, 0, TAU);
+    ctx.ellipse(x + 38 * s, y - 8 * s, 40 * s, 13 * s, 0, 0, TAU);
+    ctx.ellipse(x - 40 * s, y - 4 * s, 34 * s, 11 * s, 0, 0, TAU);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawCityLayer(t, speed, cellSpan, baseY, hMin, hMax, color, winColor, winChance) {
+  const scroll = t * speed;
+  const off = scroll % cellSpan;
+  const firstCell = Math.floor(scroll / cellSpan);
+  for (let cell = -1; cell < W / cellSpan + 2; cell++) {
+    const idx = firstCell + cell;
+    const x = cell * cellSpan - off;
+    const bw = cellSpan * (0.55 + hash(idx * 3.7) * 0.4);
+    const bh = hMin + hash(idx * 1.3) * (hMax - hMin);
+    const y = baseY - bh;
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, bw, bh);
+    // windows
+    if (winColor) {
+      ctx.fillStyle = winColor;
+      const cols = Math.floor(bw / 16), rows = Math.floor(bh / 22);
+      for (let cx2 = 0; cx2 < cols; cx2++)
+        for (let ry = 0; ry < rows; ry++) {
+          if (hash(idx * 91 + cx2 * 13 + ry * 7) < winChance)
+            ctx.fillRect(x + 6 + cx2 * 16, y + 8 + ry * 22, 6, 9);
+        }
+    }
+  }
+}
+
+function drawCity(t) {
+  const gy = groundY();
+  // far skyline
+  drawCityLayer(t, CITY_SPEED * 0.25, 110, gy - 10, 60, 200, "#232a52", null, 0);
+  // near skyline
+  drawCityLayer(t, CITY_SPEED * 0.55, CITY_SPAN, gy, 90, 300, "#141833", "rgba(255,214,120,0.55)", 0.28);
+}
+
+function drawGround(t) {
+  const gy = groundY();
+  // road
+  const g = ctx.createLinearGradient(0, gy, 0, H);
+  g.addColorStop(0, "#1b1e2e");
+  g.addColorStop(1, "#0c0e18");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, gy, W, H - gy);
+  // glowing edge
+  ctx.fillStyle = "rgba(255,140,60,0.25)";
+  ctx.fillRect(0, gy, W, 3);
+
+  // speed dashes — fast, sells the forward motion
+  const span = 90, speed = 620;
+  const scroll = t * speed;
+  const off = scroll % span;
+  ctx.fillStyle = "rgba(255,255,255,0.35)";
+  for (let cell = -1; cell < W / span + 2; cell++) {
+    const x = cell * span - off;
+    ctx.fillRect(x, gy + 34, 46, 5);
+    ctx.fillRect(x + 20, gy + 66, 30, 4);
+  }
+  // wind streaks in the air
+  ctx.save();
+  ctx.strokeStyle = "rgba(255,255,255,0.10)";
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 14; i++) {
+    const yy = (hash(i * 3.3) * 0.7 + 0.08) * gy;
+    const len = 60 + hash(i * 7.7) * 140;
+    const x = W - ((t * (700 + hash(i) * 500) + hash(i * 5) * 2000) % (W + 400)) + 200;
+    ctx.beginPath();
+    ctx.moveTo(x, yy);
+    ctx.lineTo(x + len, yy);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------- Iron Man
+// Drawn in local coordinates: origin = board deck center, +x = facing direction.
+// The whole rider group is translated to a hover point above the road.
+
+const RED = "#b3212a", RED_DARK = "#7e1520", GOLD = "#f2b53a", GOLD_DARK = "#c78d1f";
+
+function limb(x1, y1, x2, y2, x3, y3, width, color) {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.lineTo(x3, y3);
+  ctx.stroke();
+}
+
+function drawHelmet(x, y, r) {
+  ctx.save();
+  ctx.translate(x, y);
+  // red helmet dome + back
+  ctx.fillStyle = RED;
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, TAU);
+  ctx.fill();
+  // gold face plate (front-lower)
+  ctx.fillStyle = GOLD;
+  ctx.beginPath();
+  ctx.moveTo(r * 0.1, -r * 0.15);
+  ctx.quadraticCurveTo(r * 1.05, -r * 0.35, r * 0.95, r * 0.25);
+  ctx.quadraticCurveTo(r * 0.6, r * 0.95, r * 0.05, r * 0.8);
+  ctx.closePath();
+  ctx.fill();
+  // glowing eye
+  ctx.fillStyle = "#eaffff";
+  ctx.shadowColor = "#7fe9ff";
+  ctx.shadowBlur = 8;
+  ctx.beginPath();
+  ctx.moveTo(r * 0.32, -r * 0.08);
+  ctx.lineTo(r * 0.82, -r * 0.16);
+  ctx.lineTo(r * 0.78, r * 0.06);
+  ctx.lineTo(r * 0.36, r * 0.10);
+  ctx.closePath();
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  // helmet center seam
+  ctx.strokeStyle = GOLD_DARK;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.9, -r * 0.35);
+  ctx.quadraticCurveTo(0, -r * 1.05, r * 0.55, -r * 0.5);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawTorso(sx, sy, hx, hy) {
+  // chest: tapered red shape from hips to shoulders
+  ctx.fillStyle = RED;
+  ctx.beginPath();
+  ctx.moveTo(hx - 10, hy + 4);
+  ctx.quadraticCurveTo(hx - 14, (hy + sy) / 2, sx - 8, sy - 4);
+  ctx.quadraticCurveTo(sx + 6, sy - 12, sx + 12, sy + 2);
+  ctx.quadraticCurveTo(sx + 10, (hy + sy) / 2 + 6, hx + 10, hy + 6);
+  ctx.closePath();
+  ctx.fill();
+  // gold abs panel
+  ctx.fillStyle = GOLD;
+  ctx.beginPath();
+  ctx.moveTo(hx - 4, hy + 2);
+  ctx.lineTo(hx + 8, hy + 2);
+  ctx.lineTo(sx + 8, sy + 8);
+  ctx.lineTo(sx - 4, sy + 10);
+  ctx.closePath();
+  ctx.fill();
+  // arc reactor
+  ctx.save();
+  const ax = lerp(hx, sx, 0.78) + 6, ay = lerp(hy, sy, 0.78);
+  ctx.fillStyle = "#dffcff";
+  ctx.shadowColor = "#7fe9ff";
+  ctx.shadowBlur = 14;
+  ctx.beginPath();
+  ctx.arc(ax, ay, 5, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawBoard(angle, tuck) {
+  ctx.save();
+  ctx.rotate(angle);
+  const L = BOARD_LEN;
+  // deck
+  ctx.fillStyle = "#26221f";
+  ctx.strokeStyle = "#0e0c0a";
+  ctx.lineWidth = 2;
+  roundRect(-L / 2, -5, L, 9, 5);
+  ctx.fill(); ctx.stroke();
+  // red tip accents
+  ctx.fillStyle = RED;
+  roundRect(-L / 2 + 2, -4, 12, 7, 3); ctx.fill();
+  roundRect(L / 2 - 14, -4, 12, 7, 3); ctx.fill();
+  // trucks + wheels
+  for (const wx of [-L * 0.32, L * 0.32]) {
+    ctx.fillStyle = "#8b8f9a";
+    ctx.fillRect(wx - 2.5, 4, 5, 6);
+    ctx.fillStyle = GOLD;
+    ctx.beginPath(); ctx.arc(wx, 13, 6.5, 0, TAU); ctx.fill();
+    ctx.fillStyle = "#5c4310";
+    ctx.beginPath(); ctx.arc(wx, 13, 2.4, 0, TAU); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function flame(x, y, dir, len, wid, t, seed) {
+  // layered flickering jet flame pointing backwards (dir = -1 → pointing left)
+  const flick = 0.75 + 0.25 * Math.sin(t * 40 + seed * 17) * Math.sin(t * 23 + seed * 5);
+  const L = len * flick;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.globalCompositeOperation = "lighter";
+  const layers = [
+    [1.00, "rgba(255,120,20,0.85)"],
+    [0.66, "rgba(255,190,60,0.9)"],
+    [0.38, "rgba(255,250,220,0.95)"],
+  ];
+  for (const [s, col] of layers) {
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(0, -wid * s * 0.5);
+    ctx.quadraticCurveTo(dir * L * 0.55 * s, -wid * s, dir * L * s, 0);
+    ctx.quadraticCurveTo(dir * L * 0.55 * s, wid * s, 0, wid * s * 0.5);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawIronMan(t, fs) {
+  const gy = groundY();
+  const hover = 34 + Math.sin(t * 2.2) * 4;           // constant blaster hover
+  const jump = fs.hop * 62;                            // kickflip hop
+  const crouch = fs.pre * 10;                          // wind-up crouch
+  const tuck = fs.tuck;
+
+  const px = W * 0.44;
+  const py = gy - hover - jump;
+
+  // --- shadow on the road ---
+  const shScale = 1 - (jump / 62) * 0.45;
+  ctx.save();
+  ctx.globalAlpha = 0.35 * shScale;
+  ctx.fillStyle = "#000";
+  ctx.beginPath();
+  ctx.ellipse(px, gy + 16, 60 * shScale, 9 * shScale, 0, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+
+  // ground glow from the blasters while hovering
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  const gg = ctx.createRadialGradient(px, gy + 8, 4, px, gy + 8, 90);
+  gg.addColorStop(0, "rgba(255,160,60,0.35)");
+  gg.addColorStop(1, "rgba(255,120,40,0)");
+  ctx.fillStyle = gg;
+  ctx.beginPath();
+  ctx.ellipse(px, gy + 8, 90, 18, 0, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  ctx.translate(px, py);
+  ctx.rotate(-0.10 - tuck * 0.08);                    // forward lean
+
+  // ---------------- board (rotates during kickflip) ----------------
+  ctx.save();
+  ctx.translate(0, 20);
+  drawBoard(fs.angle, tuck);
+  ctx.restore();
+  // thruster glow under the board
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  ctx.fillStyle = "rgba(255,170,70,0.5)";
+  for (const wx of [-BOARD_LEN * 0.32, BOARD_LEN * 0.32]) {
+    const fl = 10 + 6 * Math.sin(t * 37 + wx);
+    ctx.beginPath();
+    ctx.ellipse(wx, 34 + fl * 0.3, 7, fl, 0, 0, TAU);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // ---------------- body ----------------
+  const hx = -2, hy = -58 + crouch * 0.6;             // hips
+  const sx = 12, sy = -96 + crouch;                   // shoulders
+  // legs tuck up during the flip
+  const tuckLift = tuck * 26;
+
+  const fFoot = { x: 20, y: 16 - tuckLift };          // front foot
+  const fKnee = { x: 16, y: -30 - tuck * 12 };
+  const bFoot = { x: -24, y: 16 - tuckLift * 0.7 };   // back foot
+  const bKnee = { x: -16, y: -28 - tuck * 14 };
+
+  // back arm (behind torso)
+  limb(sx - 4, sy + 4, -10, -76, -26, -58, 9, RED_DARK);
+  // back leg
+  limb(hx - 4, hy, bKnee.x, bKnee.y, bFoot.x, bFoot.y, 11, RED_DARK);
+  // boots (back)
+  ctx.fillStyle = GOLD_DARK;
+  roundRect(bFoot.x - 8, bFoot.y - 4, 18, 8, 3); ctx.fill();
+
+  // torso
+  drawTorso(sx, sy, hx, hy);
+
+  // front leg
+  limb(hx + 4, hy, fKnee.x, fKnee.y, fFoot.x, fFoot.y, 12, RED);
+  // boot (front)
+  ctx.fillStyle = GOLD;
+  roundRect(fFoot.x - 9, fFoot.y - 4, 20, 9, 3); ctx.fill();
+
+  // head
+  drawHelmet(sx + 9, sy - 17, 13);
+
+  // front arm — extended forward for steering
+  limb(sx + 2, sy + 6, 30, -80, 46, -66, 10, RED);
+  // repulsor in the front palm
+  ctx.save();
+  ctx.fillStyle = "#eaffff";
+  ctx.shadowColor = "#7fe9ff"; ctx.shadowBlur = 10;
+  ctx.beginPath(); ctx.arc(48, -64, 4, 0, TAU); ctx.fill();
+  ctx.restore();
+
+  // ---------------- blaster flames ----------------
+  // foot repulsors push him + the board forward
+  flame(bFoot.x - 8, bFoot.y + 2, -1, 34, 9, t, 1);
+  flame(fFoot.x - 8, fFoot.y + 2, -1, 26, 7, t, 2);
+  // back palm repulsor — the main push
+  flame(-28, -56, -1, 46, 12, t, 3);
+  // small forward-palm burst for style
+  flame(50, -62, 1, 16, 6, t, 4);
+
+  ctx.restore();
+
+  // ---------------- particle exhaust (world space) ----------------
+  const lean = -0.10 - tuck * 0.08;
+  const toWorld = (lx, ly) => {
+    const ca = Math.cos(lean), sa = Math.sin(lean);
+    return [px + lx * ca - ly * sa, py + lx * sa + ly * ca];
+  };
+  const emit = Math.random() < 0.9;
+  if (emit) {
+    const [bx, by] = toWorld(-30, -54);
+    spawnParticles(bx, by, -160, 0, 2, 60, 30);
+    const [fx, fy] = toWorld(bFoot.x - 10, bFoot.y + 4);
+    spawnParticles(fx, fy, -120, 10, 1, 40, 35);
+    const [gx2, gy2] = toWorld(-BOARD_LEN * 0.32, 36);
+    spawnParticles(gx2, gy2, -80, 30, 1, 30, 40);
+  }
+}
+
+// ---------------------------------------------------------------- main loop
+let last = performance.now();
+let t = 0;
+
+function frame(now) {
+  const dt = Math.min((now - last) / 1000, 0.05);
+  last = now;
+  t += dt;
+
+  const fs = flipState(t);
+
+  drawSky();
+  drawClouds(t);
+  drawCity(t);
+  drawGround(t);
+
+  updateParticles(dt);
+  drawParticles();
+
+  drawIronMan(t, fs);
+
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

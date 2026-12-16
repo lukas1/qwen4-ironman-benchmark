@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Iron Man Skate Loop</title>
+<style>
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: #0b0e1a;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  canvas {
+    width: min(96vw, 960px);
+    border-radius: 12px;
+    box-shadow: 0 0 60px rgba(255, 80, 40, .25);
+  }
+</style>
+</head>
+<body>
+<canvas id="c" width="960" height="540"></canvas>
+<script>
+(() => {
+  const cv = document.getElementById('c');
+  const ctx = cv.getContext('2d');
+  const W = 960, H = 540;
+  const GROUND = 440;                 // y of the ground line
+  const CYCLE = 4.0;                  // seconds per loop (ride -> kickflip -> ride)
+  const FLIP_START = 0.72;            // fraction of cycle where the kickflip begins
+  const FLIP_LEN = 0.28;              // fraction of cycle the kickflip takes
+  const SPEED = 420;                  // px/s of world scrolling
+
+  // ---------- helpers ----------
+  const TAU = Math.PI * 2;
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const clamp01 = v => Math.max(0, Math.min(1, v));
+
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function glow(x, y, r, color, alpha) {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, color.replace('A)', alpha + ')'));
+    g.addColorStop(1, color.replace('A)', '0)'));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, TAU);
+    ctx.fill();
+  }
+
+  // ---------- background (scrolling) ----------
+  const stars = Array.from({ length: 60 }, () => ({
+    x: Math.random() * W, y: Math.random() * (GROUND - 160),
+    r: Math.random() * 1.6 + .4, tw: Math.random() * TAU
+  }));
+
+  const buildings = [];
+  {
+    let x = 0;
+    while (x < W + 200) {
+      const w = 60 + Math.random() * 70;
+      buildings.push({ x, w, h: 90 + Math.random() * 150, lit: Math.random() });
+      x += w + 14 + Math.random() * 30;
+    }
+  }
+
+  const clouds = Array.from({ length: 5 }, (_, i) => ({
+    x: i * 260 + Math.random() * 120, y: 60 + Math.random() * 120,
+    s: .7 + Math.random() * .9
+  }));
+
+  const dashes = Array.from({ length: 12 }, (_, i) => i * 90);
+
+  // ---------- particles (repulsor blasts) ----------
+  const particles = [];
+  function spawnBlast(x, y, dirX, dirY, spread) {
+    for (let i = 0; i < 3; i++) {
+      const a = Math.atan2(dirY, dirX) + (Math.random() - .5) * spread;
+      const sp = 180 + Math.random() * 220;
+      particles.push({
+        x, y,
+        vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+        life: 1, decay: 1.6 + Math.random() * 1.4,
+        r: 3 + Math.random() * 4
+      });
+    }
+  }
+
+  function updateParticles(dt) {
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= p.decay * dt;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+  }
+
+  function drawParticles() {
+    for (const p of particles) {
+      const t = clamp01(p.life);
+      glow(p.x, p.y, p.r * 4 * t, 'rgba(120,220,255,A)', .35 * t);
+      ctx.fillStyle = `rgba(210,245,255,${.9 * t})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r * t, 0, TAU);
+      ctx.fill();
+    }
+  }
+
+  // ---------- Iron Man ----------
+  // pose returns key positions of the rider relative to board center
+  function drawIronMan(bx, by, boardAngle, hop, t, blasting) {
+    ctx.save();
+    ctx.translate(bx, by - hop);
+
+    const RED = '#b3282d';
+    const RED_D = '#7e1c20';
+    const GOLD = '#f2b53a';
+    const GOLD_D = '#c98d1e';
+
+    // subtle lean back while blasting, crouch during flip
+    const lean = blasting ? -0.06 : 0;
+    ctx.rotate(lean);
+
+    // ---- skateboard (drawn first, rotates for the kickflip) ----
+    ctx.save();
+    ctx.rotate(boardAngle);
+    // deck
+    ctx.fillStyle = '#2b2b33';
+    roundRect(-62, -6, 124, 12, 6);
+    ctx.fill();
+    // deck top stripe
+    ctx.fillStyle = '#4d9be6';
+    roundRect(-56, -6, 112, 4, 2);
+    ctx.fill();
+    // kicked tails
+    ctx.fillStyle = '#2b2b33';
+    ctx.save(); ctx.translate(-62, -2); ctx.rotate(-.35); roundRect(-10, -3, 14, 6, 3); ctx.fill(); ctx.restore();
+    ctx.save(); ctx.translate(62, -2); ctx.rotate(.35); roundRect(-4, -3, 14, 6, 3); ctx.fill(); ctx.restore();
+    // wheels
+    for (const wx of [-38, 38]) {
+      ctx.fillStyle = GOLD;
+      ctx.beginPath(); ctx.arc(wx, 12, 8, 0, TAU); ctx.fill();
+      ctx.fillStyle = GOLD_D;
+      ctx.beginPath(); ctx.arc(wx, 12, 3.5, 0, TAU); ctx.fill();
+    }
+    ctx.restore(); // end board
+
+    // ---- rider ----
+    const crouch = blasting ? 0 : 6 * Math.sin(Math.PI * clamp01(boardAngle / TAU)) * 0; // keep simple
+    const hipY = -46 + crouch;
+    const footBack = { x: -30, y: -8 };
+    const footFront = { x: 26, y: -8 };
+
+    ctx.lineCap = 'round';
+
+    // back leg (dark red)
+    ctx.strokeStyle = RED_D;
+    ctx.lineWidth = 13;
+    ctx.beginPath();
+    ctx.moveTo(-6, hipY);
+    ctx.quadraticCurveTo(-26, hipY + 14, footBack.x, footBack.y - 4);
+    ctx.stroke();
+    // back boot
+    ctx.fillStyle = GOLD_D;
+    roundRect(footBack.x - 12, footBack.y - 6, 24, 9, 4); ctx.fill();
+
+    // torso
+    ctx.fillStyle = RED;
+    roundRect(-16, hipY - 40, 32, 46, 12); ctx.fill();
+    // gold abdomen plate
+    ctx.fillStyle = GOLD;
+    roundRect(-10, hipY - 14, 20, 14, 6); ctx.fill();
+
+    // chest repulsor (arc reactor)
+    glow(4, hipY - 30, 14, 'rgba(130,220,255,A)', blasting ? .9 : .5);
+    ctx.fillStyle = '#d9f6ff';
+    ctx.beginPath(); ctx.arc(4, hipY - 30, 4.5, 0, TAU); ctx.fill();
+
+    // front leg
+    ctx.strokeStyle = RED;
+    ctx.lineWidth = 14;
+    ctx.beginPath();
+    ctx.moveTo(6, hipY);
+    ctx.quadraticCurveTo(24, hipY + 12, footFront.x, footFront.y - 4);
+    ctx.stroke();
+    // front boot (repulsor jet!)
+    ctx.fillStyle = GOLD;
+    roundRect(footFront.x - 12, footFront.y - 6, 26, 9, 4); ctx.fill();
+
+    // head / helmet
+    const headX = 6, headY = hipY - 54;
+    ctx.fillStyle = RED;
+    ctx.beginPath(); ctx.arc(headX, headY, 13, 0, TAU); ctx.fill();
+    // face plate
+    ctx.fillStyle = GOLD;
+    ctx.beginPath();
+    ctx.moveTo(headX - 2, headY - 12);
+    ctx.quadraticCurveTo(headX + 16, headY - 8, headX + 14, headY + 4);
+    ctx.quadraticCurveTo(headX + 8, headY + 12, headX - 2, headY + 12);
+    ctx.closePath(); ctx.fill();
+    // glowing eye
+    glow(headX + 7, headY - 2, 8, 'rgba(150,230,255,A)', blasting ? 1 : .7);
+    ctx.fillStyle = '#e8fbff';
+    ctx.fillRect(headX + 3, headY - 3.5, 8, 3);
+
+    // ---- arms thrust forward (propulsion) ----
+    const shX = 8, shY = hipY - 34;
+    const handX = 52, handY = shY - 6;
+
+    // back arm
+    ctx.strokeStyle = RED_D;
+    ctx.lineWidth = 11;
+    ctx.beginPath();
+    ctx.moveTo(shX - 4, shY + 4);
+    ctx.quadraticCurveTo(shX + 22, shY - 10, handX - 8, handY + 4);
+    ctx.stroke();
+
+    // front arm
+    ctx.strokeStyle = RED;
+    ctx.lineWidth = 12;
+    ctx.beginPath();
+    ctx.moveTo(shX, shY);
+    ctx.quadraticCurveTo(shX + 24, shY - 12, handX, handY);
+    ctx.stroke();
+
+    // gauntlet palms
+    ctx.fillStyle = GOLD;
+    roundRect(handX - 6, handY - 7, 14, 14, 5); ctx.fill();
+    roundRect(handX - 16, handY - 3, 14, 13, 5); ctx.fill();
+
+    // palm repulsor blasts
+    const pulse = .7 + .3 * Math.sin(t * 22);
+    glow(handX + 12, handY, 26 * pulse, 'rgba(120,220,255,A)', .9);
+    glow(handX + 2, handY + 4, 20 * pulse, 'rgba(120,220,255,A)', .8);
+    ctx.fillStyle = '#eaffff';
+    ctx.beginPath(); ctx.arc(handX + 9, handY, 4 * pulse, 0, TAU); ctx.fill();
+
+    // foot repulsor
+    glow(footFront.x + 4, footFront.y + 4, 18 * pulse, 'rgba(120,220,255,A)', .7);
+
+    ctx.restore();
+  }
+
+  // ---------- main loop ----------
+  let last = performance.now();
+
+  function frame(now) {
+    const dt = Math.min((now - last) / 1000, .05);
+    last = now;
+    const t = now / 1000;
+
+    // cycle phase
+    const phase = (t % CYCLE) / CYCLE;
+    const flipping = phase >= FLIP_START;
+    const fp = flipping ? (phase - FLIP_START) / FLIP_LEN : 0;
+
+    // board angle & hop during kickflip
+    const boardAngle = flipping ? fp * TAU : 0;
+    const hop = flipping ? Math.sin(Math.PI * fp) * 64 : 0;
+
+    const riderX = 330;
+    const riderY = GROUND - 20 - hop;
+
+    // spawn blast particles from palms & foot (they fly backward = we move forward)
+    if (Math.random() < .85) {
+      const pulseHandY = riderY - 80 - (flipping ? 0 : 0);
+      spawnBlast(riderX + 64, pulseHandY, -1, .12, .5);
+      spawnBlast(riderX + 56, pulseHandY + 4, -1, .1, .5);
+      if (Math.random() < .5) spawnBlast(riderX + 34, riderY - 8, -1, -.15, .6);
+    }
+    updateParticles(dt);
+
+    // ----- draw -----
+    // sky
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, '#101736');
+    sky.addColorStop(.6, '#2a2350');
+    sky.addColorStop(1, '#4a2c4e');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, H);
+
+    // stars
+    for (const s of stars) {
+      const a = .4 + .6 * Math.abs(Math.sin(t * 1.5 + s.tw));
+      ctx.fillStyle = `rgba(255,255,255,${a})`;
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, TAU); ctx.fill();
+    }
+
+    // moon
+    glow(820, 90, 70, 'rgba(255,240,200,A)', .5);
+    ctx.fillStyle = '#f7ecd0';
+    ctx.beginPath(); ctx.arc(820, 90, 34, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#e5d7b6';
+    ctx.beginPath(); ctx.arc(808, 80, 7, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(832, 100, 5, 0, TAU); ctx.fill();
+
+    // clouds
+    for (const cl of clouds) {
+      cl.x -= SPEED * .12 * dt;
+      if (cl.x < -140) cl.x = W + 140;
+      ctx.fillStyle = 'rgba(255,255,255,.08)';
+      ctx.beginPath();
+      ctx.ellipse(cl.x, cl.y, 60 * cl.s, 18 * cl.s, 0, 0, TAU);
+      ctx.ellipse(cl.x + 40 * cl.s, cl.y + 6, 40 * cl.s, 14 * cl.s, 0, 0, TAU);
+      ctx.ellipse(cl.x - 40 * cl.s, cl.y + 8, 36 * cl.s, 12 * cl.s, 0, 0, TAU);
+      ctx.fill();
+    }
+
+    // skyline
+    for (const b of buildings) {
+      b.x -= SPEED * .25 * dt;
+      if (b.x + b.w < -20) b.x = W + Math.random() * 100;
+      ctx.fillStyle = '#171233';
+      ctx.fillRect(b.x, GROUND - b.h, b.w, b.h);
+      // windows
+      ctx.fillStyle = b.lit > .5 ? 'rgba(255,214,120,.5)' : 'rgba(140,180,255,.35)';
+      for (let wx = b.x + 8; wx < b.x + b.w - 8; wx += 16) {
+        for (let wy = GROUND - b.h + 10; wy < GROUND - 10; wy += 22) {
+          if ((wx * 7 + wy * 3) % 5 < 2) ctx.fillRect(wx, wy, 7, 10);
+        }
+      }
+    }
+
+    // ground
+    ctx.fillStyle = '#1b1b26';
+    ctx.fillRect(0, GROUND, W, H - GROUND);
+    ctx.fillStyle = '#2c2c3d';
+    ctx.fillRect(0, GROUND, W, 8);
+    // road dashes
+    ctx.fillStyle = '#55556e';
+    for (const d of dashes) {
+      d -= SPEED * dt;
+      if (d < -40) d += 12 * 90;
+      ctx.fillRect(d, GROUND + 34, 44, 6);
+    }
+
+    // speed lines
+    ctx.strokeStyle = 'rgba(160,220,255,.25)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 6; i++) {
+      const y = 120 + i * 55 + Math.sin(t * 3 + i) * 10;
+      const x = W - ((t * (700 + i * 90)) % (W + 200));
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + 90 + i * 12, y);
+      ctx.stroke();
+    }
+
+    drawParticles();
+
+    // shadow (shrinks when airborne)
+    const shScale = 1 - hop / 140;
+    ctx.fillStyle = `rgba(0,0,0,${.35 * shScale})`;
+    ctx.beginPath();
+    ctx.ellipse(riderX, GROUND + 6, 70 * shScale, 9 * shScale, 0, 0, TAU);
+    ctx.fill();
+
+    // rider glow trail under board while blasting
+    glow(riderX - 20, GROUND - 6, 46, 'rgba(120,220,255,A)', flipping ? .25 : .5);
+
+    drawIronMan(riderX, riderY, boardAngle, hop, t, true);
+
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

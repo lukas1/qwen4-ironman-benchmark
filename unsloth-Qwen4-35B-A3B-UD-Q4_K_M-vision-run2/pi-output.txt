@@ -1,0 +1,10 @@
+Done — created `ironman-skate.html` (single self-contained file, no dependencies) and opened it in your browser.
+
+What you'll see looping every 5 seconds:
+
+- **Ironman** in a surfer stance on a skateboard, glowing helmet eye and arc reactor
+- **Repulsor blasters** firing from his back palm — a glowing blue plasma cone made of additive particles, plus a small foot thruster flare when he's airborne
+- **Kickflip** at ~58–88% of each cycle: he crouches, jumps, and the board spins a full 360° underneath him with a tuck pose, landing smoothly and seamlessly into the next loop
+- **Sense of speed**: parallax dusk cityscape with lit windows, scrolling clouds, moving road dashes, speed-burst lines during the flip, and a hover bob between tricks
+
+Everything is canvas-drawn vector shapes (no assets needed), timing is phase-based off `performance.now()`, so the loop is mathematically perfect and infinite. Want any tweaks — different colors, faster flip, trail effects, or sound?

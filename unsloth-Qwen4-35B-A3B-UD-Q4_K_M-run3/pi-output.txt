@@ -1,0 +1,9 @@
+Done — the animation is in **`ironman-skateboard.html`**. Just open it in a browser (or `open ironman-skateboard.html`), no dependencies, no build step.
+
+**What you'll see — an endless loop:**
+- 🦸 **Iron Man** (side view, red/gold armor, glowing eye + arc reactor) rides a skateboard in a forward lean, hovering above a sunset city street.
+- 🔥 **Blaster propulsion**: flickering layered repulsor flames from his back palm, both boots, and under the board, plus a particle exhaust trail and ground glow selling the forward thrust. Wind streaks and speed lines rush past.
+- 🛹 **Kickflip every 4 seconds**: a crouch wind-up → hop → the board spins a full 360° while his legs tuck → clean landing, then back to cruising.
+- 🏙️ **Infinite world**: parallax skyline, lit windows, and clouds are generated from hashed grid cells, so the scenery scrolls seamlessly forever — no state resets, no visible loop seam.
+
+The whole thing is driven by a single time variable: scenery scroll is modular, the trick cycle is `t % 4s`, and flames/particles are pure functions of time + randomness, so it loops indefinitely and scales to any window size (DPR-aware). Syntax-checked with `node --check` ✅

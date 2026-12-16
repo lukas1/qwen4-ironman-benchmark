@@ -1,0 +1,12 @@
+The kickflip is confirmed working — at ~0.6s into the cycle the board is mid-rotation under a tucked, hopping Iron Man, and the cruise phase shows him rolling with repulsor blasts streaming off his palms. The animation is complete.
+
+**File:** `ironman-kickflip.html` — just open it in a browser (no dependencies, pure Canvas 2D).
+
+What's in the loop (3s cycle, infinitely repeating):
+
+- **Cruising** — Iron Man rolls on his skateboard with a gentle bob, knees bent, gold boots on the deck
+- **Blast propulsion** — flickering cyan repulsor glows on both palms with backward blast cones and additive-blended exhaust particles streaming off his hands (plus wheel dust kicking up off the road)
+- **Kickflip** — every cycle he ollies: legs tuck up, board spins a full 360° with eased rotation, shadow shrinks as he gains height, then he lands and rolls away
+- **World motion** — scrolling dashed road line, two parallax city layers with lit windows, twinkling stars, low sunset glow
+
+Everything is vector-drawn (no sprites), DPI-aware, and resizes with the window. The verified screenshots above are headless-Chrome captures of the actual running animation at three points in the cycle.

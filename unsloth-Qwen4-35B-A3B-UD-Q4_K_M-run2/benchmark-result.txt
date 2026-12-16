@@ -1,0 +1,35 @@
+Ironman animation benchmark — result
+====================================
+
+Alias:        qwen4_unsloth
+Quant:        unsloth
+Pi model:     unsloth/Qwen4-35B-A3B-GGUF
+Run:          2 of 3
+Run folder:   /Users/lukas/Documents/Development/my-own/ai-test/ironman-benchmark-results/unsloth-Qwen4-35B-A3B-UD-Q4_K_M-run2
+Pi exit code: 0
+Wall time:    206 s
+Image policy: images blocked (project .pi/settings.json)
+
+Server-side measurements (splash /metrics, exact prefill/decode split)
+----------------------------------------------------------------------
+Prefill input tokens:            15429
+Prefill wall time:               10421.9 ms
+Average prefill time/token:      0.68 ms
+Prefill throughput:              1480.4 tok/s
+
+Decode output tokens:            15710
+Decode wall time:                194240 ms
+Average decode time/token:       12.36 ms
+Decode throughput:               80.9 tok/s
+Decode cycle wall time:          194869 ms
+
+TTFT p50 (last window):          858.822 ms
+Inter-token latency p50:         15.185 ms
+Speculative draft acceptance:    0.529 (10540/19938)
+
+Pi session cross-check (/Users/lukas/.pi/agent/sessions/--Users-lukas-Documents-Development-my-own-ai-test-ironman-benchmark-results-unsloth-Qwen4-35B-A3B-UD-Q4_K_M-run2--/2026-12-15T23-13-42-838Z_01a27bfb-b3b5-7066-9298-5ffe04ca8980.jsonl)
+--------------------------------------
+Assistant turns: 3, output tokens: 15710, durationMs sum: 205412 ms
+
+Animation files produced:
+/Users/lukas/Documents/Development/my-own/ai-test/ironman-benchmark-results/unsloth-Qwen4-35B-A3B-UD-Q4_K_M-run2/ironman-kickflip/ironman-kickflip.html

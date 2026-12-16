@@ -1,0 +1,44 @@
+23:57:48 Loading · Jundot/Qwen4-35B-A3B-oQ3h-mtp
+23:57:49 Chat template · renders later system messages in place, declares later tools with the top-level tools, generation prompt 4-5 tokens
+23:57:51 Weights loaded in 2.77 s.
+23:57:51 Decode cycles verify the rows of the step their measured costs choose (--verify-rows auto): greedy and seeded outputs can differ from run to run.
+23:57:51 SSD cache: up to 17.9 GiB of persistent files in /Users/lukas/.omlx/cache/splash/Qwen4-35B-A3B-oQ3h-mtp/2075014747866c5dd3bdf1fd4821397e beside 2.6 GiB of other caches there (a quarter of the 71.5 GiB its volume has beyond the 10.0 GiB it keeps free); KV pages of 352 KiB and states of 19 MiB, a state's write staging through 19 MiB of the memory plan, held while the cache takes writes; --max-cache-disk 0 turns it off.
+23:57:51 Table language_model.model.layers.1.ple.ple_embedding.ngram_embedding.shards.0 streams from its file: 12207 MiB stay on the SSD; row cache of 2097152 rows in 216 MiB, the most --ple-memory auto takes: the rows of every id a 128K-token prompt stages; 32 readers.
+23:57:51 Routed experts load with their layers: memory holds their 13667 MiB (--expert-memory auto).
+23:57:51 Long requests keep their KV on the SSD cache: 1048576 tokens of context (bound: model; window 1048576, resident 856049, spilled 1048576, disk 1048576); hot block cache 371 MiB (floor 371 MiB); history staging in 2 buffers; SSD room for active KV 32.0 GiB.
+23:57:51 Persistent cache /Users/lukas/.omlx/cache/splash/Qwen4-35B-A3B-oQ3h-mtp/2075014747866c5dd3bdf1fd4821397e: took back 92 restore points over 8408 KV blocks (4707 MiB); left 0 copies behind.
+23:57:51 Decode step costs of 1 lane as an earlier start measured them: 1:8:22.302583 2:8:23.506 3:8:24.213 8:8:30.227083 9:16:29.964292 12:16:31.77925 13:16:30.420667 15:16:32.965333 16:16:31.747417
+23:57:51 Decode step costs of 2 lanes as an earlier start measured them: 3:8:27.334959 8:8:30.610833 9:8:32.33325 12:8:37.382375 13:8:39.622458 15:8:37.499167 16:8:38.700167 16:16:37.843084 17:16:38.666542 24:16:40.454709 25:16:44.144709 32:16:46.412208
+23:57:51 Decode step costs of 3 lanes as an earlier start measured them: 3:8:30.946458 8:8:36.309875 9:8:36.549916 12:8:37.247667 13:8:39.61975 15:8:40.395292 16:8:41.657791 17:8:44.687042 24:8:47.983542 24:16:47.016167 25:16:50.665833 32:16:52.403333 33:16:59.161917 48:16:64.126708
+23:57:51 Decode step costs of 4 lanes as an earlier start measured them: 4:8:32.960083 8:8:36.569208 9:8:38.187583 12:8:41.676625 13:8:42.951416 15:8:44.291333 16:8:45.085916 17:8:47.09375 24:8:51.886125 25:8:52.737833 32:8:57.098291 32:16:58.039125 33:16:62.350125 48:16:66.530792 49:16:75.960875 64:16:81.700917
+23:57:51 Warming up · 0 of 15 steps
+23:57:52 Warming up · 1 of 15 steps
+23:57:52 Warming up · 2 of 15 steps
+23:57:52 Warming up · 3 of 15 steps
+23:57:52 Warming up · 4 of 15 steps
+23:57:52 Warming up · 5 of 15 steps
+23:57:52 Warming up · 6 of 15 steps
+23:57:52 Warming up · 7 of 15 steps
+23:57:52 Warming up · 8 of 15 steps
+23:57:52 Warming up · 9 of 15 steps
+23:57:52 Warming up · 10 of 15 steps
+23:57:53 Decode step costs as an earlier start measured them, checked: a step of 16 rows over 1 lane takes 35.90 30.37 30.50 ms, the table's 31.75 ms
+23:57:53 Warming up · 11 of 15 steps
+23:57:53 Warming up · 12 of 15 steps
+23:57:53 Warming up · 13 of 15 steps
+23:57:53 Warming up · 14 of 15 steps
+23:57:53 Warming up · 15 of 15 steps
+23:57:53 Runtime precision on GPU family 11 with 12 cores: weights original, as their files store them (--weights), KV cache nvfp4 (--kv-format), cached states int8 (--cached-states), activations auto, int8 in prefill chunks of more than 64 rows (--activations).
+23:57:53 Ready · Jundot/Qwen4-35B-A3B-oQ3h-mtp · context 220K · text only · http://127.0.0.1:8001
+23:57:55 Reasoning effort · medium is served as high: the chat template of Jundot/Qwen4-35B-A3B-oQ3h-mtp rejects medium
+23:57:55 Started · request 1 · input 4,944 · cached 4,928 · reuse ended: prompt parts from the cache at 4,928 · effort medium · thinking on
+23:57:55 TTFT of request 1: 71.862 ms: own prefill 58.9496, claim wait 0, decode 0, other prefill 0, unit wait 0, rest 12.9125
+23:58:40 Done · request 1 · input 4,944 · cached 4,928 · output 5,635 · tools 12·57ad97c3 · TTFT 0.1s · 124.9 tok/s · 4.4 tok/cycle
+23:58:40 Started · request 2 · input 10,599 · cached 10,560 · reuse ended: prompt parts from the cache at 10,560 · effort medium · thinking on
+23:58:41 TTFT of request 2: 76.9736 ms: own prefill 76.8257, claim wait 0, decode 0, other prefill 0, unit wait 0, rest 0.147874
+23:58:43 Done · request 2 · input 10,599 · cached 10,560 · output 207 · tools 12·57ad97c3 · TTFT 0.1s · 91.2 tok/s · 3.1 tok/cycle
+23:58:43 Started · request 3 · input 10,819 · cached 10,784 · reuse ended: prompt parts from the cache at 10,784 · effort medium · thinking on
+23:58:43 TTFT of request 3: 68.9651 ms: own prefill 68.8674, claim wait 0, decode 0, other prefill 0, unit wait 0, rest 0.0976667
+23:58:47 Done · request 3 · input 10,819 · cached 10,784 · output 357 · tools 12·57ad97c3 · TTFT 0.1s · 82.3 tok/s · 2.7 tok/cycle
+23:58:47 Stopping · running requests get up to 5 s to finish; a second stop signal ends them now
+23:58:47 Stopping · releasing engine resources

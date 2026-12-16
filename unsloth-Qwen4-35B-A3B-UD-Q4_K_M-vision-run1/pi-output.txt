@@ -1,0 +1,17 @@
+The kickflip renders correctly — at t=1.0s the board is edge-on mid-rotation with the rider airborne, and at t=2.0s the rider is at the jump apex while the board shows its flipped underside (dark deck, cyan arc-reactor decal, wheels up). Everything works.
+
+**Done: `ironman-skateboard.html`** in the current directory — a self-contained, dependency-free canvas animation. Open it directly in any browser:
+
+```bash
+open ironman-skateboard.html
+# or serve it:
+python3 -m http.server 8000   # then visit http://localhost:8000/ironman-skateboard.html
+```
+
+**What's in the loop:**
+- **Iron Man carving forward** in a crouched stance on a skateboard, with a night-city backdrop: two parallax skyline layers, twinkling stars, a glowing moon, scrolling road with lane dashes, and speed lines for sense of velocity
+- **Propulsion via blasters**: a flickering repulsor blast cone + glow from his back palm, smaller boot thrusters, a pulsing chest unibeam, glowing eyes, and a trail of cyan particles streaming off the blasts
+- **Kickflip every 3.4s**: he pops into the air on a sine-arc jump while the board does a full 360° flip about its long axis (simulated in 2D by scaling the deck through edge-on, flipping to show the dark underside with an arc-reactor decal, then back to the red grip-tape top), followed by a landing squash
+- **Infinite loop**: everything is driven by continuous time/scroll offsets, so it never ends or desyncs
+
+Verified with headless-Chrome screenshots at multiple phases (cruise, edge-on flip, apex with flipped board) — syntax checked and all canvas save/restore calls balanced.

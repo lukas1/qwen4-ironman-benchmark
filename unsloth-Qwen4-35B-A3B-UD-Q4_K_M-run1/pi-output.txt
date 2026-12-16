@@ -1,0 +1,14 @@
+The animation is ready. Open it in any browser:
+
+```
+open /Users/lukas/Documents/Development/my-own/ai-test/ironman-benchmark-results/unsloth-Qwen4-35B-A3B-UD-Q4_K_M-run1/ironman-skateboard.html
+```
+
+**What you'll see** (`ironman-skateboard.html`, single self-contained file, pure Canvas 2D — no dependencies):
+
+- **Iron Man** in red/gold armor with a glowing arc reactor and eye, leaning forward in a skate stance over a skateboard with kicktail nose/tail and wheels.
+- **Propulsion**: cyan repulsor blasts stream from his back palm (plus small boot-jet puffs) as a particle system, with a pulsing glow.
+- **Kickflip**: on a 6-second loop, he pops a hop while the board spins a full 360° beneath him, then lands back on it — with speed lines and a glow burst during the trick.
+- **Infinite loop**: the cycle repeats seamlessly; the dusk city skyline scrolls with parallax layers and the road's lane dashes stream by, so it always looks like he's pushing forward.
+
+Everything is driven by `requestAnimationFrame` with time-based phases (`LOOP_MS = 6000`, flip window controlled by `KICKFLIP_START`/`KICKFLIP_END` constants), so you can tweak speed or flip timing easily. It also resizes to fill any window.

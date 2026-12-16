@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Iron Man Kickflip — infinite loop</title>
+<style>
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: #0b0e1a;
+    display: grid;
+    place-items: center;
+    font-family: system-ui, sans-serif;
+  }
+  canvas {
+    border-radius: 12px;
+    box-shadow: 0 20px 60px rgba(0,0,0,.6);
+  }
+  .hint { color:#7f8db3; margin-top:10px; font-size:13px; letter-spacing:.4px; }
+</style>
+</head>
+<body>
+<div>
+  <canvas id="c" width="960" height="540"></canvas>
+  <div class="hint">Iron Man &nbsp;•&nbsp; repulsor cruise &nbsp;•&nbsp; kickflip &nbsp;•&nbsp; ∞ loop</div>
+</div>
+
+<script>
+"use strict";
+
+const cv = document.getElementById("c");
+const ctx = cv.getContext("2d");
+const W = cv.width, H = cv.height;
+
+const GROUND_Y = H - 90;          // top of the street
+const RIDER_X  = W * 0.42;        // fixed screen-x of the rider (world scrolls)
+
+const CYCLE = 6200;               // full loop duration (ms)
+// Timeline inside one loop (seconds):
+//  0.0 – 2.4   cruise, blasting forward
+//  2.4 – 2.9   crouch / wind-up (boost builds)
+//  2.9 – 4.2   POP! jump + full kickflip rotation
+//  4.2 – 4.6   landing compression
+//  4.6 – 6.2   roll away, then loop
+
+/* ---------------- helpers ---------------- */
+const lerp  = (a, b, t) => a + (b - a) * t;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const smooth = t => t * t * (3 - 2 * t);
+const TAU = Math.PI * 2;
+
+function rr(x, y, w, h, r) {           // rounded-rect path
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y,     x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x,     y + h, r);
+  ctx.arcTo(x,     y + h, x,     y,     r);
+  ctx.arcTo(x,     y,     x + w, y,     r);
+  ctx.closePath();
+}
+
+/* ---------------- scene state ---------------- */
+let scroll = 0;                        // world scroll distance (px)
+let last   = performance.now();
+
+/* particles */
+const sparks = [];   // repulsor sparks
+const dust   = [];   // landing dust puffs
+
+function spawnSpark(x, y, power) {
+  sparks.push({
+    x, y,
+    vx: -260 - Math.random() * 380 * power,
+    vy: (Math.random() - 0.5) * 140,
+    life: 0.28 + Math.random() * 0.3,
+    age: 0,
+    r: 1.5 + Math.random() * 2.6,
+  });
+}
+function spawnDust(x, y) {
+  for (let i = 0; i < 10; i++) {
+    dust.push({
+      x: x + (Math.random() - 0.5) * 60,
+      y,
+      vx: -60 - Math.random() * 160,
+      vy: -30 - Math.random() * 70,
+      life: 0.5 + Math.random() * 0.4,
+      age: 0,
+      r: 3 + Math.random() * 5,
+    });
+  }
+}
+
+/* ---------------- timeline sampling ---------------- */
+function sample(tSec) {
+  // returns animation parameters for time tSec within the loop
+  let crouch = 0.12 + 0.03 * Math.sin(tSec * 7);   // idle knee bend + micro bounce
+  let jumpY = 0;                                   // rider lift above board
+  let boardAngle = 0;                              // kickflip rotation
+  let boost = 0;                                   // extra blaster power 0..1
+  let phase = "cruise";
+
+  if (tSec < 2.4) {
+    boost = 0.55 + 0.1 * Math.sin(tSec * 11);
+  } else if (tSec < 2.9) {                          // wind-up crouch
+    const k = smooth((tSec - 2.4) / 0.5);
+    crouch = lerp(0.12, 1.0, k);
+    boost  = lerp(0.6, 1.0, k);
+    phase = "crouch";
+  } else if (tSec < 4.2) {                          // kickflip air-time
+    const k = (tSec - 2.9) / 1.3;                   // 0..1
+    const jump = Math.sin(k * Math.PI);             // up & back down
+    jumpY = 150 * jump;
+    boardAngle = smooth(clamp(k * 1.08, 0, 1)) * TAU;  // full 360°
+    crouch = lerp(1.0, 0.35, smooth(clamp(k * 2, 0, 1)));
+    boost = 1.0 - 0.3 * k;
+    phase = "flip";
+  } else if (tSec < 4.6) {                           // landing compression
+    const k = (tSec - 4.2) / 0.4;
+    crouch = lerp(0.9, 0.15, smooth(k));
+    boost = lerp(0.9, 0.55, k);
+    phase = "land";
+  } else {                                           // roll away
+    const k = (tSec - 4.6) / (CYCLE / 1000 - 4.6);
+    crouch = 0.12 + 0.03 * Math.sin(tSec * 7);
+    boost = lerp(0.55, 0.55, k);
+  }
+
+  return { crouch, jumpY, boardAngle, boost, phase };
+}
+
+/* ---------------- drawing: background ---------------- */
+function drawBackground(dt, speed) {
+  // night sky
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, "#0a0d24");
+  sky.addColorStop(0.6, "#1a2148");
+  sky.addColorStop(1, "#2c2436");
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, H);
+
+  // stars
+  ctx.save();
+  for (let i = 0; i < 60; i++) {
+    const sx = (i * 137.5 - scroll * 0.05) % (W + 20);
+    const x = (sx + W + 20) % (W + 20) - 10;
+    const y = 30 + (i * 61.7) % 260;
+    const tw = 0.5 + 0.5 * Math.sin(performance.now() * 0.002 + i);
+    ctx.fillStyle = `rgba(255,255,255,${0.25 + 0.5 * tw})`;
+    ctx.fillRect(x, y, 2, 2);
+  }
+  ctx.restore();
+
+  // distant skyline (slow parallax)
+  ctx.fillStyle = "#151a38";
+  for (let i = 0; i < 14; i++) {
+    const bw = 70, gap = 18;
+    const bx = ((i * (bw + gap) - scroll * 0.15) % (W + 200)) - 100;
+    const x = ((bx % (W + 200)) + (W + 200)) % (W + 200) - 100;
+    const bh = 90 + (i * 53) % 140;
+    ctx.fillRect(x, GROUND_Y - bh, bw, bh);
+    // lit windows
+    ctx.fillStyle = "rgba(255,214,120,.35)";
+    for (let wy = 0; wy < 4; wy++)
+      for (let wx = 0; wx < 3; wx++)
+        if ((i + wx + wy) % 3 === 0)
+          ctx.fillRect(x + 12 + wx * 20, GROUND_Y - bh + 14 + wy * 26, 8, 10);
+    ctx.fillStyle = "#151a38";
+  }
+
+  // speed streaks in the air (parallax with speed)
+  ctx.save();
+  ctx.strokeStyle = "rgba(140,180,255,.25)";
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 10; i++) {
+    const sy = 80 + (i * 47) % 300;
+    const len = 40 + speed * 0.12;
+    const sx = ((i * 331 - scroll * (1.2 + (i % 3) * 0.4)) % (W + 300));
+    const x = ((sx % (W + 300)) + (W + 300)) % (W + 300) - 150;
+    ctx.beginPath();
+    ctx.moveTo(x, sy);
+    ctx.lineTo(x + len, sy);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // street
+  const road = ctx.createLinearGradient(0, GROUND_Y, 0, H);
+  road.addColorStop(0, "#333a52");
+  road.addColorStop(1, "#14161f");
+  ctx.fillStyle = road;
+  ctx.fillRect(0, GROUND_Y, W, H - GROUND_Y);
+
+  // road edge highlight
+  ctx.fillStyle = "rgba(120,200,255,.5)";
+  ctx.fillRect(0, GROUND_Y, W, 3);
+
+  // moving dashed center line
+  ctx.strokeStyle = "rgba(255,220,120,.8)";
+  ctx.lineWidth = 5;
+  ctx.setLineDash([42, 34]);
+  ctx.lineDashOffset = scroll;
+  ctx.beginPath();
+  ctx.moveTo(0, GROUND_Y + 42);
+  ctx.lineTo(W, GROUND_Y + 42);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+/* ---------------- drawing: repulsor flames ---------------- */
+function flame(x, y, dirX, dirY, size, alpha) {
+  // cyan-white blast cone, direction (dirX,dirY) normalized-ish
+  const len = size * (1.4 + 0.5 * Math.random());
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(Math.atan2(dirY, dirX));
+  const g = ctx.createLinearGradient(0, 0, len, 0);
+  g.addColorStop(0, `rgba(190,245,255,${0.95 * alpha})`);
+  g.addColorStop(0.5, `rgba(90,190,255,${0.7 * alpha})`);
+  g.addColorStop(1, "rgba(60,120,255,0)");
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(0, -size * 0.45);
+  ctx.lineTo(len, 0);
+  ctx.lineTo(0, size * 0.45);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function glowDot(x, y, r, alpha) {
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r * 3);
+  g.addColorStop(0, `rgba(200,250,255,${alpha})`);
+  g.addColorStop(0.4, `rgba(80,190,255,${0.5 * alpha})`);
+  g.addColorStop(1, "rgba(80,190,255,0)");
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(x, y, r * 3, 0, TAU);
+  ctx.fill();
+}
+
+/* ---------------- drawing: skateboard ---------------- */
+function drawBoard(x, y, angle) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+
+  // wheels (behind deck)
+  for (const wx of [-30, 30]) {
+    ctx.fillStyle = "#f2b23c";
+    ctx.beginPath();
+    ctx.arc(wx, 14, 8, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = "#8a5a12";
+    ctx.beginPath();
+    ctx.arc(wx, 14, 3.2, 0, TAU);
+    ctx.fill();
+  }
+  // trucks
+  ctx.fillStyle = "#9aa3b8";
+  ctx.fillRect(-36, 4, 12, 8);
+  ctx.fillRect(24, 4, 12, 8);
+
+  // deck
+  const deck = ctx.createLinearGradient(0, -8, 0, 6);
+  deck.addColorStop(0, "#c8352e");
+  deck.addColorStop(1, "#7e1210");
+  ctx.fillStyle = deck;
+  rr(-58, -6, 116, 12, 6);
+  ctx.fill();
+
+  // gold tip accents (kicktails)
+  ctx.fillStyle = "#f2c14e";
+  rr(-60, -7, 12, 14, 5); ctx.fill();
+  rr(48, -7, 12, 14, 5); ctx.fill();
+
+  // circuit line on deck
+  ctx.strokeStyle = "rgba(255,220,140,.7)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(-40, 0); ctx.lineTo(-10, 0); ctx.lineTo(-2, -3);
+  ctx.lineTo(20, -3); ctx.lineTo(30, 0); ctx.lineTo(44, 0);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+/* ---------------- drawing: Iron Man ---------------- */
+const RED  = "#c8352e";
+const RED_DARK = "#8e1c18";
+const GOLD = "#f2c14e";
+
+function limb(x1, y1, x2, y2, width, color) {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+}
+
+/* Iron Man is drawn with his feet anchored on the deck.
+   (fx, fy) = deck center in screen coords.
+   Everything scales with crouch; flip rotation is applied to the BOARD only,
+   while the rider spins slightly for style. */
+function drawRider(fx, fy, crouch, boost, flipSpin) {
+  ctx.save();
+  ctx.translate(fx, fy);
+
+  const hipY   = -52 + crouch * 20;     // crouching lowers the hip
+  const shoY   = hipY - 34 + crouch * 6;
+  const headY  = shoY - 17;
+  const lean   = 6 + crouch * 8;        // forward lean when crouching
+
+  ctx.rotate(flipSpin * 0.12);          // subtle whole-body spin feel
+
+  /* ---- back arm (raised behind, balancing) ---- */
+  const bSho = { x: -6 - lean * 0.4, y: shoY + 3 };
+  const bElb = { x: -26, y: shoY - 12 };
+  const bHand= { x: -44, y: shoY - 26 };
+  limb(bSho.x, bSho.y, bElb.x, bElb.y, 9, RED_DARK);
+  limb(bElb.x, bElb.y, bHand.x, bHand.y, 8, RED_DARK);
+  ctx.fillStyle = GOLD;
+  ctx.beginPath(); ctx.arc(bHand.x, bHand.y, 5, 0, TAU); ctx.fill();
+
+  /* ---- legs ---- */
+  const backFoot = { x: -30, y: 0 };
+  const frontFoot= { x: 28,  y: 0 };
+  const hip      = { x: 0 - lean * 0.5, y: hipY };
+  const kneeB    = { x: -22 + crouch * 6, y: hipY + 24 - crouch * 6 };
+  const kneeF    = { x: 22,  y: hipY + 26 - crouch * 8 };
+  limb(hip.x, hip.y, kneeB.x, kneeB.y, 11, RED_DARK);
+  limb(kneeB.x, kneeB.y, backFoot.x, backFoot.y, 9, RED_DARK);
+  limb(hip.x, hip.y, kneeF.x, kneeF.y, 12, RED);
+  limb(kneeF.x, kneeF.y, frontFoot.x, frontFoot.y, 10, RED);
+  // boots
+  ctx.fillStyle = GOLD;
+  rr(backFoot.x - 9, -5, 20, 7, 3); ctx.fill();
+  rr(frontFoot.x - 9, -5, 20, 7, 3); ctx.fill();
+
+  /* ---- torso ---- */
+  ctx.save();
+  ctx.translate(hip.x, hip.y);
+  ctx.rotate(-0.18 - crouch * 0.1);       // forward lean
+  const tg = ctx.createLinearGradient(0, 0, 0, shoY - hipY);
+  tg.addColorStop(0, RED_DARK);
+  tg.addColorStop(0.35, RED);
+  tg.addColorStop(1, "#e04a3a");
+  ctx.fillStyle = tg;
+  rr(-11, shoY - hipY - 4, 24, (hipY - shoY) + 10, 9);
+  ctx.fill();
+  // abs plating
+  ctx.fillStyle = GOLD;
+  rr(-4, shoY - hipY + 12, 12, 14, 4);
+  ctx.fill();
+  ctx.restore();
+
+  /* ---- front arm (down & forward, palm blasting) ---- */
+  const fSho = { x: 8 - lean * 0.3, y: shoY + 4 };
+  const fElb = { x: 24, y: shoY + 18 };
+  const fHand= { x: 40, y: shoY + 30 };
+  limb(fSho.x, fSho.y, fElb.x, fElb.y, 10, RED);
+  limb(fElb.x, fElb.y, fHand.x, fHand.y, 9, RED);
+  ctx.fillStyle = GOLD;
+  ctx.beginPath(); ctx.arc(fHand.x, fHand.y, 5.5, 0, TAU); ctx.fill();
+
+  /* ---- head / helmet ---- */
+  ctx.save();
+  ctx.translate(-lean * 0.6, headY);
+  ctx.rotate(-0.1);
+  // red skull
+  ctx.fillStyle = RED;
+  ctx.beginPath(); ctx.arc(0, 0, 13, 0, TAU); ctx.fill();
+  // gold faceplate
+  ctx.fillStyle = GOLD;
+  ctx.beginPath();
+  ctx.moveTo(2, -12);
+  ctx.quadraticCurveTo(15, -8, 14, 2);
+  ctx.quadraticCurveTo(13, 11, 2, 12);
+  ctx.quadraticCurveTo(7, 0, 2, -12);
+  ctx.closePath(); ctx.fill();
+  // glowing eye slits
+  ctx.fillStyle = "#bff3ff";
+  ctx.shadowColor = "#6fe3ff";
+  ctx.shadowBlur = 8;
+  ctx.beginPath();
+  ctx.moveTo(4, -6); ctx.lineTo(11, -4); ctx.lineTo(10.5, -1.5); ctx.lineTo(4, -3);
+  ctx.closePath(); ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(4, 5);  ctx.lineTo(10, 6.5); ctx.lineTo(9.5, 9);  ctx.lineTo(4, 8);
+  ctx.closePath(); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.restore();
+
+  /* ---- arc reactor ---- */
+  glowDot(6 - lean * 0.3, shoY + 12, 4.5, 0.9);
+
+  /* ---- palm repulsor + boot jets ---- */
+  const pw = boost * (0.8 + 0.2 * Math.random());
+  glowDot(fHand.x, fHand.y, 4, 0.7 + pw * 0.3);
+  flame(fHand.x + 4, fHand.y + 2, -1, 0.35, 16 + 26 * pw, 0.9);
+
+  // boot thrusters (stronger during wind-up & flip)
+  const boot = boost > 0.5 ? boost : 0.4;
+  flame(backFoot.x - 6, -2, -1, 0.15, 10 + 16 * boot, 0.85);
+  flame(frontFoot.x - 4, -2, -1, 0.1, 8 + 14 * boot, 0.7);
+
+  ctx.restore();
+}
+
+/* ---------------- particles ---------------- */
+function updateParticles(dt) {
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    const p = sparks[i];
+    p.age += dt;
+    if (p.age > p.life) { sparks.splice(i, 1); continue; }
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+  }
+  for (let i = dust.length - 1; i >= 0; i--) {
+    const p = dust[i];
+    p.age += dt;
+    if (p.age > p.life) { dust.splice(i, 1); continue; }
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vy += 160 * dt;
+  }
+}
+
+function drawParticles() {
+  for (const p of sparks) {
+    const k = 1 - p.age / p.life;
+    ctx.fillStyle = `rgba(140,220,255,${0.8 * k})`;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r * k, 0, TAU);
+    ctx.fill();
+  }
+  for (const p of dust) {
+    const k = 1 - p.age / p.life;
+    ctx.fillStyle = `rgba(200,200,210,${0.35 * k})`;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r * (1 + p.age * 2), 0, TAU);
+    ctx.fill();
+  }
+}
+
+/* ---------------- main loop ---------------- */
+let landedThisCycle = false;
+
+function frame(now) {
+  const dt = Math.min((now - last) / 1000, 0.05);
+  last = now;
+
+  const tMs   = now % CYCLE;
+  const tSec  = tMs / 1000;
+  const s     = sample(tSec);
+
+  // world speed: constant cruise + burst during flip
+  const speed = 300 + s.boost * 260 + (s.phase === "flip" ? 180 : 0);
+  scroll += speed * dt;
+
+  // board position: on the ground, except during the flip it follows the jump
+  const boardLift = s.phase === "flip" ? s.jumpY : 0;
+  const boardY = GROUND_Y - boardLift - 12;
+
+  // rider rides the board; during flip the board spins beneath him
+  const riderLift = s.jumpY;
+  const riderY = GROUND_Y - riderLift - 12;
+
+  drawBackground(dt, speed);
+
+  // spawn repulsor sparks while blasting
+  if (s.boost > 0.3) {
+    const n = s.phase === "flip" ? 4 : 2;
+    for (let i = 0; i < n; i++) {
+      spawnSpark(RIDER_X + 46, GROUND_Y - 40 - riderLift + Math.random() * 20, s.boost);
+      if (Math.random() < 0.6)
+        spawnSpark(RIDER_X - 34, GROUND_Y - 6 - riderLift, s.boost * 0.7);
+    }
+  }
+
+  // landing dust + little shake right after touchdown
+  if (s.phase === "land" && !landedThisCycle) {
+    landedThisCycle = true;
+    spawnDust(RIDER_X, GROUND_Y);
+  }
+  if (tSec < 2.4) landedThisCycle = false;
+
+  updateParticles(dt);
+  drawParticles();
+
+  // shadow under rider (shrinks with height)
+  const shK = clamp(1 - riderLift / 220, 0.25, 1);
+  ctx.fillStyle = `rgba(0,0,0,${0.35 * shK})`;
+  ctx.beginPath();
+  ctx.ellipse(RIDER_X, GROUND_Y + 12, 70 * shK, 10 * shK, 0, 0, TAU);
+  ctx.fill();
+
+  // draw board (spinning) then rider on top
+  drawBoard(RIDER_X, boardY, s.boardAngle);
+  drawRider(RIDER_X, riderY, s.crouch, s.boost, s.phase === "flip" ? s.boardAngle : 0);
+
+  // subtle camera shake during the pop
+  if (s.phase === "flip" && s.jumpY > 4) {
+    // already implied by heights; keep steady for readability
+  }
+
+  requestAnimationFrame(frame);
+}
+
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

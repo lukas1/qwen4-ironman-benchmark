@@ -1,0 +1,14 @@
+Done! Created `ironman-skateboard.html` — a fully self-contained canvas animation with no dependencies. Open it in any browser:
+
+```bash
+open ironman-skateboard.html
+```
+
+**What's in the loop** (~4.2s cycle, infinitely repeating):
+
+1. **Cruise** — Ironman rides the skateboard with a gentle hover bob while repulsor blasts (glowing cyan cones from hands and boots) push him forward over a night cityscape with parallax scrolling buildings, twinkling stars, and road stripes racing past.
+2. **Wind-up** — he crouches low on the board, tilting back to load the trick.
+3. **Kickflip** — he hops in an arc while the board spins a full 360° beneath him, with boosted blaster flames and speed streaks for extra thrust flair.
+4. **Landing** — a squash-and-bend landing that flows right back into cruising, so the loop is seamless.
+
+Details: the glowing arc reactor and eye slits, gold boots/gloves/faceplate, red-and-gold armor plating all drawn as vector shapes, with the whole scene scaling to the window size and DPR-aware for crisp rendering.

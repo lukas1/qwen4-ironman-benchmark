@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Iron Man — Kickflip Commute</title>
+<style>
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: #0b0e1a;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: system-ui, sans-serif;
+  }
+  canvas {
+    border-radius: 12px;
+    box-shadow: 0 10px 40px rgba(0,0,0,.6);
+    max-width: 100%;
+  }
+</style>
+</head>
+<body>
+<canvas id="c" width="960" height="540"></canvas>
+<script>
+"use strict";
+
+const cv = document.getElementById("c");
+const ctx = cv.getContext("2d");
+const W = cv.width, H = cv.height;
+
+// ---------------------------------------------------------------- helpers
+const TAU = Math.PI * 2;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+// cheap deterministic pseudo-random (for skyline etc.)
+const hash = n => {
+  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return s - Math.floor(s);
+};
+
+// ---------------------------------------------------------------- state
+const GROUND_Y = H - 70;          // road surface
+const RIDER_X = W * 0.42;         // fixed x of the rider on screen
+
+let scroll = 0;                   // world scroll distance (px)
+const SPEED = 520;                // world speed px/s
+
+// kickflip timing
+const CYCLE = 3.4;                // seconds per loop of the whole trick
+const FLIP_AT = 1.3;              // when the kickflip starts within the cycle
+const FLIP_DUR = 0.95;            // kickflip duration
+const JUMP_H = 62;                // px the rider rises during the flip
+
+// repulsor particles
+const particles = [];
+function spawnParticle(x, y, vx, vy, r, life, hue) {
+  particles.push({ x, y, vx, vy, r, life, maxLife: life, hue });
+}
+
+// speed lines
+const speedLines = [];
+for (let i = 0; i < 26; i++) {
+  speedLines.push({
+    x: Math.random() * W,
+    y: 40 + Math.random() * (H - 120),
+    len: 40 + Math.random() * 120,
+    sp: 0.8 + Math.random() * 1.4,
+    a: 0.05 + Math.random() * 0.15,
+  });
+}
+
+// ---------------------------------------------------------------- background
+function drawSky(t) {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, "#0d1030");
+  g.addColorStop(0.55, "#232a55");
+  g.addColorStop(0.75, "#5a3f68");
+  g.addColorStop(1, "#2a1c33");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+
+  // moon
+  ctx.save();
+  const mg = ctx.createRadialGradient(W - 150, 90, 8, W - 150, 90, 70);
+  mg.addColorStop(0, "rgba(255,250,220,.95)");
+  mg.addColorStop(0.35, "rgba(255,245,200,.55)");
+  mg.addColorStop(1, "rgba(255,245,200,0)");
+  ctx.fillStyle = mg;
+  ctx.fillRect(W - 230, 10, 160, 160);
+  ctx.fillStyle = "#fdf6d8";
+  ctx.beginPath();
+  ctx.arc(W - 150, 90, 26, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+
+  // twinkling stars
+  for (let i = 0; i < 60; i++) {
+    const x = hash(i) * W;
+    const y = hash(i + 99) * H * 0.45;
+    const tw = 0.4 + 0.6 * Math.abs(Math.sin(t * 1.5 + i));
+    ctx.fillStyle = `rgba(255,255,255,${0.35 * tw})`;
+    ctx.fillRect(x, y, 2, 2);
+  }
+}
+
+function drawSkyline(offset, layer) {
+  // layer 0 = far, 1 = near
+  const far = layer === 0;
+  const baseY = far ? GROUND_Y - 40 : GROUND_Y - 6;
+  const bldW = far ? 70 : 95;
+  const gap = far ? 18 : 30;
+  const period = (bldW + gap) * 14;
+  const col = far ? "#141a3d" : "#1c234e";
+  const winCol = far ? "rgba(255,214,130,.35)" : "rgba(255,214,130,.75)";
+
+  const start = Math.floor(offset / period) - 1;
+  for (let k = start; k < start + 17; k++) {
+    for (let i = 0; i < 14; i++) {
+      const seed = k * 31 + i * 7 + layer * 999;
+      const h = (far ? 90 : 140) + hash(seed) * (far ? 110 : 170);
+      const x = k * period + i * (bldW + gap) - offset;
+      ctx.fillStyle = col;
+      ctx.fillRect(x, baseY - h, bldW, h + 40);
+
+      // windows
+      const cols = Math.floor(bldW / 18);
+      const rows = Math.floor(h / 26);
+      for (let c = 0; c < cols; c++) {
+        for (let r = 0; r < rows; r++) {
+          if (hash(seed + c * 13 + r * 7) > 0.45) {
+            ctx.fillStyle = winCol;
+            ctx.fillRect(x + 7 + c * 18, baseY - h + 10 + r * 26, 7, 10);
+          }
+        }
+      }
+    }
+  }
+}
+
+function drawRoad() {
+  // road
+  ctx.fillStyle = "#23252e";
+  ctx.fillRect(0, GROUND_Y, W, H - GROUND_Y);
+  // curb
+  ctx.fillStyle = "#3a3d4a";
+  ctx.fillRect(0, GROUND_Y, W, 8);
+
+  // lane dashes scrolling at full speed
+  const dashW = 46, gapW = 34, period = dashW + gapW;
+  const off = -(scroll % period);
+  ctx.fillStyle = "#d9b64a";
+  for (let x = off - period; x < W + period; x += period) {
+    ctx.fillRect(x, GROUND_Y + 36, dashW, 6);
+  }
+
+  // subtle road texture lines
+  ctx.fillStyle = "rgba(255,255,255,.04)";
+  const t2 = -(scroll * 0.5 % 90);
+  for (let x = t2 - 90; x < W + 90; x += 90) {
+    ctx.fillRect(x, GROUND_Y + 12, 30, 2);
+  }
+}
+
+function drawSpeedLines() {
+  ctx.lineCap = "round";
+  for (const s of speedLines) {
+    s.x -= SPEED * s.sp * 0.016;
+    if (s.x + s.len < 0) {
+      s.x = W + Math.random() * 200;
+      s.y = 40 + Math.random() * (H - 120);
+    }
+    ctx.strokeStyle = `rgba(160,200,255,${s.a})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(s.x, s.y);
+    ctx.lineTo(s.x + s.len, s.y);
+    ctx.stroke();
+  }
+}
+
+// ---------------------------------------------------------------- repulsor FX
+function drawRepulsor(x, y, r, intensity) {
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, "rgba(255,255,255," + (0.95 * intensity) + ")");
+  g.addColorStop(0.25, "rgba(120,220,255," + (0.85 * intensity) + ")");
+  g.addColorStop(0.6, "rgba(60,150,255," + (0.45 * intensity) + ")");
+  g.addColorStop(1, "rgba(60,150,255,0)");
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, TAU);
+  ctx.fill();
+}
+
+function drawBlastCone(x, y, dirX, dirY, len, width, intensity) {
+  // flickering exhaust cone trailing behind the blast
+  const flick = 0.75 + 0.25 * Math.sin(performance.now() * 0.04 + x);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(Math.atan2(dirY, dirX));
+  const g = ctx.createLinearGradient(0, 0, len * flick, 0);
+  g.addColorStop(0, "rgba(190,240,255," + (0.85 * intensity) + ")");
+  g.addColorStop(0.4, "rgba(80,180,255," + (0.5 * intensity) + ")");
+  g.addColorStop(1, "rgba(60,120,255,0)");
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(0, -width / 2);
+  ctx.lineTo(len * flick, 0);
+  ctx.lineTo(0, width / 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------- iron man
+// Pose: crouched, carving. One arm swept back firing repulsors, one forward.
+// Origin = center of the skateboard deck.
+function drawIronMan(t, airY, squash) {
+  ctx.save();
+  ctx.translate(RIDER_X, GROUND_Y + airY);
+  ctx.scale(1, squash); // squash for landing
+
+  const RED = "#c62828";
+  const RED_D = "#8e1c1c";
+  const GOLD = "#f6c445";
+  const GOLD_D = "#c99a2e";
+  const LEAN = -0.18; // forward lean
+
+  // ---------- legs (back leg extended, front leg bent over board)
+  ctx.strokeStyle = RED_D;
+  ctx.lineCap = "round";
+  ctx.lineWidth = 13;
+  // back leg -> tail of board
+  ctx.beginPath();
+  ctx.moveTo(4, -46);
+  ctx.quadraticCurveTo(26, -30, 42, -12);
+  ctx.stroke();
+  // front leg -> nose of board
+  ctx.beginPath();
+  ctx.moveTo(0, -46);
+  ctx.quadraticCurveTo(-24, -34, -34, -12);
+  ctx.stroke();
+
+  // boots
+  ctx.fillStyle = GOLD;
+  roundRect(-46, -14, 24, 10, 4);
+  roundRect(32, -14, 24, 10, 4);
+
+  // ---------- torso
+  ctx.save();
+  ctx.translate(2, -46);
+  ctx.rotate(LEAN);
+  // chest
+  const tg = ctx.createLinearGradient(-16, 0, 16, 0);
+  tg.addColorStop(0, RED_D);
+  tg.addColorStop(0.5, RED);
+  tg.addColorStop(1, "#e35b4f");
+  ctx.fillStyle = tg;
+  roundRect(-15, -42, 30, 46, 10);
+  // abdomen gold segment
+  ctx.fillStyle = GOLD;
+  roundRect(-11, -6, 22, 12, 5);
+  // chest unibeam / arc reactor glow
+  const p = 0.7 + 0.3 * Math.sin(t * 6);
+  ctx.fillStyle = `rgba(150,230,255,${0.9 * p})`;
+  ctx.beginPath();
+  ctx.moveTo(0, -34);
+  ctx.lineTo(6, -26);
+  ctx.lineTo(0, -18);
+  ctx.lineTo(-6, -26);
+  ctx.closePath();
+  ctx.fill();
+  drawRepulsor(0, -26, 14 * p, 0.5 * p);
+
+  // ---------- back arm (sweeping back, firing repulsor blast)
+  ctx.save();
+  ctx.translate(8, -34);
+  ctx.rotate(0.9); // arm angled back/down
+  ctx.strokeStyle = RED;
+  ctx.lineWidth = 11;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.quadraticCurveTo(18, 8, 34, 14);
+  ctx.stroke();
+  // glove
+  ctx.fillStyle = GOLD;
+  ctx.beginPath();
+  ctx.arc(38, 16, 8, 0, TAU);
+  ctx.fill();
+  ctx.restore(); // back arm
+  ctx.restore(); // torso
+
+  // ---------- head
+  ctx.save();
+  ctx.translate(2, -46);
+  ctx.rotate(LEAN);
+  // neck
+  ctx.fillStyle = RED_D;
+  ctx.fillRect(-4, -50, 8, 10);
+  // helmet
+  const hg = ctx.createLinearGradient(-11, -70, 11, -46);
+  hg.addColorStop(0, "#e05a4e");
+  hg.addColorStop(0.55, RED);
+  hg.addColorStop(1, RED_D);
+  ctx.fillStyle = hg;
+  ctx.beginPath();
+  ctx.moveTo(-11, -48);
+  ctx.quadraticCurveTo(-13, -68, 0, -71);
+  ctx.quadraticCurveTo(13, -68, 11, -48);
+  ctx.quadraticCurveTo(6, -44, 0, -44);
+  ctx.quadraticCurveTo(-6, -44, -11, -48);
+  ctx.closePath();
+  ctx.fill();
+  // gold faceplate
+  ctx.fillStyle = GOLD;
+  ctx.beginPath();
+  ctx.moveTo(-8, -50);
+  ctx.quadraticCurveTo(-9, -64, 0, -66);
+  ctx.quadraticCurveTo(9, -64, 8, -50);
+  ctx.quadraticCurveTo(4, -46, 0, -46);
+  ctx.quadraticCurveTo(-4, -46, -8, -50);
+  ctx.closePath();
+  ctx.fill();
+  // glowing eyes
+  ctx.fillStyle = `rgba(190,240,255,${0.75 + 0.25 * Math.sin(t * 4)})`;
+  ctx.fillRect(-6.5, -60, 5, 2.6);
+  ctx.fillRect(1.5, -60, 5, 2.6);
+  ctx.restore();
+
+  // ---------- front arm (extended forward for balance)
+  ctx.save();
+  ctx.translate(-6, -76);
+  ctx.strokeStyle = RED;
+  ctx.lineWidth = 10;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.quadraticCurveTo(-18, 4, -34, 12);
+  ctx.stroke();
+  ctx.fillStyle = GOLD;
+  ctx.beginPath();
+  ctx.arc(-38, 14, 7, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.restore();
+
+  // repulsor blasts (drawn in screen space, trailing behind = left)
+  const flick = 0.75 + 0.25 * Math.sin(t * 28);
+  // back hand blast
+  drawBlastCone(RIDER_X + 48, GROUND_Y + airY - 56, Math.PI, 0.06, 70 * flick, 20, 0.9);
+  drawRepulsor(RIDER_X + 46, GROUND_Y + airY - 56, 13 * flick, 1);
+  // boot thrusters (small, from the tail foot)
+  drawBlastCone(RIDER_X + 52, GROUND_Y + airY - 8, Math.PI, 0.03, 46 * flick, 13, 0.75);
+  drawRepulsor(RIDER_X + 52, GROUND_Y + airY - 8, 9 * flick, 0.9);
+
+  return { handX: RIDER_X + 46, handY: GROUND_Y + airY - 56,
+           bootX: RIDER_X + 52, bootY: GROUND_Y + airY - 8 };
+}
+
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+  ctx.fill();
+}
+
+// ---------------------------------------------------------------- skateboard
+// flipTheta: rotation about the board's long axis (kickflip).
+function drawBoard(flipTheta) {
+  const s = Math.cos(flipTheta);          // simulated 3D flip via vertical scale
+
+  ctx.save();
+  ctx.translate(RIDER_X, GROUND_Y);
+
+  // shadow stays on the ground
+  ctx.fillStyle = "rgba(0,0,0,.35)";
+  ctx.beginPath();
+  ctx.ellipse(0, 6, 66, 8, 0, 0, TAU);
+  ctx.fill();
+
+  ctx.scale(1, Math.abs(s) * 0.9 + 0.1);
+  if (s < 0) ctx.scale(1, -1); // flipped: underside shows
+
+  const LEN = 118, TH = 9;
+  // deck
+  const dg = ctx.createLinearGradient(0, -TH, 0, TH);
+  if (s >= 0) {
+    dg.addColorStop(0, "#e2574c");
+    dg.addColorStop(1, "#8e1c1c");
+  } else {
+    dg.addColorStop(0, "#2b2b33");
+    dg.addColorStop(1, "#111116");
+  }
+  ctx.fillStyle = dg;
+  ctx.beginPath();
+  // kicks (raised nose & tail)
+  ctx.moveTo(-LEN / 2, -TH - 6);
+  ctx.quadraticCurveTo(-LEN / 2 - 8, -TH, -LEN / 2 + 6, 0);
+  ctx.lineTo(LEN / 2 - 6, 0);
+  ctx.quadraticCurveTo(LEN / 2 + 8, -TH, LEN / 2, -TH - 6);
+  ctx.lineTo(LEN / 2, TH - 4);
+  ctx.quadraticCurveTo(0, TH + 3, -LEN / 2, TH - 4);
+  ctx.closePath();
+  ctx.fill();
+
+  if (s >= 0) {
+    // top grip stripe
+    ctx.fillStyle = "rgba(246,196,69,.85)";
+    ctx.fillRect(-LEN / 2 + 14, -TH + 2, LEN - 28, 2.5);
+  } else {
+    // underside arc-reactor decal
+    ctx.fillStyle = "rgba(120,220,255,.9)";
+    ctx.beginPath();
+    ctx.arc(0, -2, 5, 0, TAU);
+    ctx.fill();
+  }
+
+  // trucks + wheels
+  const wheelY = TH + 5;
+  for (const wx of [-LEN / 2 + 18, LEN / 2 - 18]) {
+    ctx.fillStyle = "#555";
+    ctx.fillRect(wx - 3, TH - 3, 6, 7);           // truck
+    ctx.fillStyle = "#f6c445";
+    ctx.beginPath();
+    ctx.arc(wx - 7, wheelY, 7, 0, TAU);
+    ctx.arc(wx + 7, wheelY, 7, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = "#8a6a1e";
+    ctx.beginPath();
+    ctx.arc(wx - 7, wheelY, 3, 0, TAU);
+    ctx.arc(wx + 7, wheelY, 3, 0, TAU);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------- particles
+function updateParticles(dt, anchor) {
+  // emit from palm + boot, drifting backward (left) with the wind
+  for (let i = 0; i < 3; i++) {
+    spawnParticle(
+      anchor.handX + (Math.random() - 0.5) * 8,
+      anchor.handY + (Math.random() - 0.5) * 8,
+      -180 - Math.random() * 160, (Math.random() - 0.5) * 40,
+      2 + Math.random() * 4, 0.5 + Math.random() * 0.4, "rgba(140,220,255,"
+    );
+    spawnParticle(
+      anchor.bootX + (Math.random() - 0.5) * 6,
+      anchor.bootY + (Math.random() - 0.5) * 6,
+      -140 - Math.random() * 120, (Math.random() - 0.5) * 30,
+      1.5 + Math.random() * 3, 0.4 + Math.random() * 0.3, "rgba(120,200,255,"
+    );
+  }
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.life -= dt;
+    if (p.life <= 0) { particles.splice(i, 1); continue; }
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    const a = p.life / p.maxLife;
+    ctx.fillStyle = p.hue + (0.7 * a) + ")";
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r * a, 0, TAU);
+    ctx.fill();
+  }
+}
+
+// ---------------------------------------------------------------- main loop
+let last = performance.now();
+
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  const t = now / 1000;
+
+  scroll += SPEED * dt;
+
+  // --- kickflip phase within the cycle
+  const phase = t % CYCLE;
+  let airY = 0, flipTheta = 0, squash = 1;
+
+  if (phase >= FLIP_AT && phase < FLIP_AT + FLIP_DUR) {
+    const p = (phase - FLIP_AT) / FLIP_DUR;             // 0..1
+    airY = -JUMP_H * Math.sin(Math.PI * p);             // jump arc
+    flipTheta = p * TAU;                                // one full kickflip
+    // tuck knees slightly at apex
+  } else if (phase >= FLIP_AT + FLIP_DUR && phase < FLIP_AT + FLIP_DUR + 0.18) {
+    // landing squash
+    const q = (phase - FLIP_AT - FLIP_DUR) / 0.18;
+    squash = 1 - 0.12 * Math.sin(Math.PI * q);
+  } else {
+    // idle carving bob
+    airY = Math.sin(t * 7) * 2;
+  }
+
+  // --- draw scene
+  drawSky(t);
+  drawSkyline(scroll * 0.25, 0);   // far skyline (slow parallax)
+  drawSkyline(scroll * 0.6, 1);    // near skyline
+  drawRoad();
+  drawSpeedLines();
+
+  // board flips under the rider while he is airborne
+  drawBoard(flipTheta);
+  const anchor = drawIronMan(t, airY, squash);
+  updateParticles(dt, anchor);
+
+  requestAnimationFrame(frame);
+}
+
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

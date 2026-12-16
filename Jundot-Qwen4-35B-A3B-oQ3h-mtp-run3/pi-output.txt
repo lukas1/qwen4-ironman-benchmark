@@ -1,0 +1,11 @@
+Done. Created `ironman-kickflip.html` — a self-contained canvas animation, now open in your browser.
+
+**What you'll see (6-second infinite loop):**
+- **Ironman** (red/gold suit, glowing arc reactor, cyan eyes) riding a skateboard across a night city skyline
+- **Repulsor blasters** firing from both palms — flickering blue-white flame cones, glow, and spark particles that trail behind as he's pushed forward
+- **Kickflip cycle:** he crouches, hops, the board spins a full 360° beneath him (with heel thrusters flaring mid-air), then lands with a cyan shockwave ring and absorbs the impact
+- **Seamless loop:** parallax skyline, lane dashes, and star twinkle are all tuned so frame 0 and frame 6 are pixel-identical (~0.4/255 mean difference)
+
+**Verified:** syntax-checked with node, and rendered test frames via headless Chrome at cruise / mid-flip / landing to confirm the pose, hop height, and board spin all behave correctly.
+
+There's also a debug hook if you ever want to inspect a specific moment: open the file with `?t=4.2` appended to freeze on that frame.
